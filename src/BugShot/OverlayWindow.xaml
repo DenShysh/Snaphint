@@ -1,0 +1,46 @@
+<Window x:Class="BugShot.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BugShot: виділіть область"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Background="Black"
+        Cursor="Cross"
+        WindowStartupLocation="Manual">
+    <Grid>
+        <!-- The frozen desktop, stretched over the window. -->
+        <Image x:Name="Frozen" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+
+        <Canvas x:Name="Surface" Background="Transparent">
+            <!-- Dark veil with a hole cut out for the selection. -->
+            <Path x:Name="Veil" Fill="#88000000">
+                <Path.Data>
+                    <CombinedGeometry GeometryCombineMode="Exclude">
+                        <CombinedGeometry.Geometry1>
+                            <RectangleGeometry x:Name="VeilAll"/>
+                        </CombinedGeometry.Geometry1>
+                        <CombinedGeometry.Geometry2>
+                            <RectangleGeometry x:Name="VeilHole"/>
+                        </CombinedGeometry.Geometry2>
+                    </CombinedGeometry>
+                </Path.Data>
+            </Path>
+
+            <Rectangle x:Name="SelectionBorder" Stroke="#FF2D9CFF" StrokeThickness="1"
+                       Visibility="Collapsed" IsHitTestVisible="False"/>
+
+            <Border x:Name="SizeBadge" Background="#CC000000" CornerRadius="3" Padding="6,2"
+                    Visibility="Collapsed" IsHitTestVisible="False">
+                <TextBlock x:Name="SizeText" Foreground="White" FontSize="12"/>
+            </Border>
+
+            <Border x:Name="Hint" Background="#CC000000" CornerRadius="4" Padding="10,6"
+                    IsHitTestVisible="False">
+                <TextBlock Foreground="White" FontSize="13"
+                           Text="Виділіть область мишкою. Esc або права кнопка: скасувати."/>
+            </Border>
+        </Canvas>
+    </Grid>
+</Window>

@@ -1,0 +1,515 @@
+﻿using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+namespace BugShot
+{
+    /// <summary>One screenshot card in the gallery grid.</summary>
+    public sealed class GalleryItem : INotifyPropertyChanged
+    {
+        private ImageSource? _thumbnail;
+
+        public GalleryItem(string path, long stamp)
+        {
+            Path = path;
+            Stamp = stamp;
+            Name = System.IO.Path.GetFileNameWithoutExtension(path);
+        }
+
+        public string Path { get; }
+        public string Name { get; }
+        /// <summary>Last write time, so an edited screenshot gets a fresh thumbnail.</summary>
+        public long Stamp { get; }
+        public bool ThumbnailRequested { get; set; }
+
+        public ImageSource? Thumbnail
+        {
+            get => _thumbnail;
+            set
+            {
+                _thumbnail = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumbnail)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    /// <summary>
+    /// Grid of screenshot previews. Click a card to open it in the editor.
+    /// Thumbnails load in the background, only for cards that are (nearly) visible.
+    /// </summary>
+    public partial class GalleryWindow : Window
+    {
+        private const int ThumbnailDecodeWidth = 600;
+        private const double OpenCardWidth = 300;  // card width when the window opens
+        private const double MinCardWidth = 260;   // cards never get narrower than this on resize
+        private const double CardMargin = 12;      // 6 px on each side of a card
+        private const double CardBorder = 2;
+        private const double ScrollerPadding = 16; // 8 px on each side
+        private const double ThumbAspect = 168.0 / 300.0;
+        private System.Windows.Controls.Primitives.UniformGrid? _panel;
+
+        private readonly Gallery _gallery;
+        private readonly Action<string> _openInEditor;
+        private readonly string _hotkeyText;
+        private readonly ObservableCollection<GalleryItem> _shown = new();
+        private List<GalleryItem> _all = new();
+
+        // Thumbnails survive reloads; key = path + last write time.
+        private static readonly ConcurrentDictionary<string, ImageSource> s_thumbCache = new();
+        private readonly BlockingCollection<GalleryItem> _thumbQueue = new();
+        private readonly CancellationTokenSource _closing = new();
+
+        private readonly FileSystemWatcher? _watcher;
+        private readonly DispatcherTimer _reloadTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+        private GalleryItem? _hovered;
+
+        public GalleryWindow(Gallery gallery, Action<string> openInEditor, string hotkeyText)
+        {
+            Resources["ThumbHeight"] = OpenCardWidth * ThumbAspect;
+            InitializeComponent();
+            _gallery = gallery;
+            _openInEditor = openInEditor;
+            _hotkeyText = hotkeyText;
+            Tiles.ItemsSource = _shown;
+
+            UpdateSortArrow();
+            Reload();
+            // No visible jump: the window stays cloaked (invisible but laid out) until it has its final
+            // size and position, and opens without the Windows animation.
+            SourceInitialized += (_, _) =>
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                int on = 1;
+                DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref on, sizeof(int));
+                DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref on, sizeof(int));
+            };
+            ContentFade.PrepareHidden(this);
+            ContentFade.EnableFadeOut(this, () => null);
+            Loaded += (_, _) =>
+            {
+                FitWindow();
+                Dispatcher.BeginInvoke(new Action(Reveal), DispatcherPriority.ContextIdle);
+                var fallback = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                fallback.Tick += (_, _) => { fallback.Stop(); Reveal(); };
+                fallback.Start();
+            };
+            // ViewportWidth is up to date only once the scroller reports the change.
+            Scroller.ScrollChanged += (_, e) => { if (e.ViewportWidthChange != 0) UpdateColumns(); };
+
+            Scroller.ScrollChanged += (_, _) => RequestVisibleThumbnails();
+            SizeChanged += (_, _) => RequestVisibleThumbnails();
+            PreviewKeyDown += OnPreviewKeyDown;
+            _reloadTimer.Tick += (_, _) =>
+            {
+                _reloadTimer.Stop();
+                Reload();
+            };
+
+            // Background thumbnail loader (one thread is plenty and keeps disk access calm).
+            var worker = new Thread(LoadThumbnails) { IsBackground = true, Name = "BugShot thumbnails" };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+
+            try
+            {
+                Directory.CreateDirectory(gallery.Folder);
+                _watcher = new FileSystemWatcher(gallery.Folder, "*.*")
+                {
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite,
+                    EnableRaisingEvents = true,
+                };
+                FileSystemEventHandler changed = (_, _) => Dispatcher.BeginInvoke(new Action(ScheduleReload));
+                _watcher.Created += changed;
+                _watcher.Changed += changed;
+                _watcher.Deleted += changed;
+                _watcher.Renamed += (_, _) => Dispatcher.BeginInvoke(new Action(ScheduleReload));
+            }
+            catch
+            {
+                // No watcher (e.g. network folder without notifications): the gallery still works,
+                // it just refreshes when the window is activated.
+                Activated += (_, _) => Reload();
+            }
+        }
+
+        /// <summary>
+        /// Opening size: as many 300 px cards as fit in 92% of the monitor (5, else 4, else 3, …),
+        /// with the window exactly that wide, 85% of the monitor high, centred on it.
+        /// </summary>
+        private void FitWindow()
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var work = Forms.Screen.FromHandle(hwnd).WorkingArea;
+            double workW = work.Width / dpi.DpiScaleX, workH = work.Height / dpi.DpiScaleY;
+
+            // Everything around the cards: window frame + scroller padding + vertical scrollbar.
+            double gridNow = Scroller.ViewportWidth - ScrollerPadding;
+            double chrome = ActualWidth - gridNow;
+
+            double cardOuter = OpenCardWidth + CardBorder + CardMargin;
+            int columns = 5;
+            while (columns > 1 && columns * cardOuter + chrome > workW * 0.92) columns--;
+
+            Width = columns * cardOuter + chrome;
+            Height = Math.Max(MinHeight, workH * 0.85);
+            Left = work.Left / dpi.DpiScaleX + (workW - Width) / 2;
+            Top = work.Top / dpi.DpiScaleY + (workH - Height) / 2;
+        }
+
+        private void TilesPanel_Loaded(object sender, RoutedEventArgs e)
+        {
+            _panel = (System.Windows.Controls.Primitives.UniformGrid)sender;
+            UpdateColumns();
+        }
+
+        /// <summary>Cards stretch to fill each row, so there is never an empty band on the right.</summary>
+        private void UpdateColumns()
+        {
+            if (_panel == null || Scroller.ViewportWidth <= 0) return;
+            double available = Scroller.ViewportWidth - ScrollerPadding;
+            int columns = Math.Max(1, (int)(available / (MinCardWidth + CardBorder + CardMargin)));
+            double cardWidth = available / columns - CardMargin - CardBorder;
+            if (_panel.Columns != columns) _panel.Columns = columns;
+            Resources["ThumbHeight"] = Math.Round(cardWidth * ThumbAspect);
+            Dispatcher.BeginInvoke(new Action(RequestVisibleThumbnails), DispatcherPriority.Loaded);
+        }
+        private bool _revealed;
+
+        private void Reveal()
+        {
+            if (_revealed) return;
+            _revealed = true;
+            int off = 0;
+            DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle, DWMWA_CLOAK, ref off, sizeof(int));
+            ContentFade.FadeIn(this);
+        }
+
+        private const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+        private const int DWMWA_CLOAK = 13;
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        /// <summary>Shows the gallery on top again (single instance is kept by the app).</summary>
+        public void BringToFront()
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+            Topmost = true;
+            Topmost = false;
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _closing.Cancel();
+            _thumbQueue.CompleteAdding();
+            _watcher?.Dispose();
+            base.OnClosed(e);
+        }
+
+        // ---------- Data ----------
+
+        private void ScheduleReload()
+        {
+            _reloadTimer.Stop();
+            _reloadTimer.Start();
+        }
+
+        /// <summary>Re-reads the folder, keeping thumbnails that are still valid.</summary>
+        private void Reload()
+        {
+            var old = _all.ToDictionary(i => i.Path, StringComparer.OrdinalIgnoreCase);
+            var items = new List<GalleryItem>();
+            foreach (var path in _gallery.List())
+            {
+                long stamp;
+                try { stamp = File.GetLastWriteTimeUtc(path).Ticks; }
+                catch { continue; }
+
+                if (old.TryGetValue(path, out var existing) && existing.Stamp == stamp)
+                {
+                    items.Add(existing);
+                    continue;
+                }
+                var item = new GalleryItem(path, stamp);
+                if (s_thumbCache.TryGetValue(CacheKey(item), out var cached))
+                {
+                    item.Thumbnail = cached;
+                    item.ThumbnailRequested = true;
+                }
+                items.Add(item);
+            }
+            _all = items;
+            ApplyFilter();
+        }
+
+        private void ApplyFilter()
+        {
+            var query = Search.Text.Trim();
+            var filtered = string.IsNullOrEmpty(query)
+                ? _all
+                : _all.Where(i => Compat.ContainsIgnoreCase(i.Name, query)).ToList();
+
+            // Replace contents only when they changed, so scroll position is kept on refresh.
+            if (!filtered.SequenceEqual(_shown))
+            {
+                _shown.Clear();
+                foreach (var item in filtered) _shown.Add(item);
+            }
+
+            CountText.Text = $"Знімків: {_shown.Count}";
+            if (_all.Count == 0)
+            {
+                EmptyText.Text = $"Тут з'являться ваші знімки. Натисніть {_hotkeyText}";
+                EmptyText.Visibility = Visibility.Visible;
+            }
+            else if (_shown.Count == 0)
+            {
+                EmptyText.Text = "Нічого не знайдено";
+                EmptyText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                EmptyText.Visibility = Visibility.Collapsed;
+            }
+
+            Dispatcher.BeginInvoke(new Action(RequestVisibleThumbnails), DispatcherPriority.Loaded);
+        }
+
+        // ---------- Thumbnails ----------
+
+        private static string CacheKey(GalleryItem item) => item.Path + "|" + item.Stamp;
+
+        /// <summary>Queues thumbnails for cards in or near the visible part of the grid.</summary>
+        private void RequestVisibleThumbnails()
+        {
+            if (_shown.Count == 0) return;
+            if (Tiles.ItemContainerGenerator.ContainerFromIndex(0) is not FrameworkElement first || first.ActualWidth <= 0)
+                return;
+
+            // All cards have the same size, so the visible range follows from the scroll offset.
+            double tileW = first.ActualWidth + 12; // + margins
+            double tileH = first.ActualHeight + 12;
+            int columns = _panel?.Columns > 0 ? _panel.Columns : Math.Max(1, (int)((Scroller.ViewportWidth - 16) / tileW));
+            int firstRow = Math.Max(0, (int)(Scroller.VerticalOffset / tileH) - 1);
+            int lastRow = (int)((Scroller.VerticalOffset + Scroller.ViewportHeight) / tileH) + 2;
+
+            int from = firstRow * columns;
+            int to = Math.Min(_shown.Count - 1, (lastRow + 1) * columns - 1);
+            for (int i = from; i <= to; i++)
+            {
+                var item = _shown[i];
+                if (item.ThumbnailRequested) continue;
+                item.ThumbnailRequested = true;
+                _thumbQueue.Add(item);
+            }
+        }
+
+        private void LoadThumbnails()
+        {
+            try
+            {
+                foreach (var item in _thumbQueue.GetConsumingEnumerable(_closing.Token))
+                {
+                    var key = CacheKey(item);
+                    if (!s_thumbCache.TryGetValue(key, out var thumb))
+                    {
+                        try
+                        {
+                            var image = new BitmapImage();
+                            image.BeginInit();
+                            image.CacheOption = BitmapCacheOption.OnLoad;
+                            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+                            image.DecodePixelWidth = ThumbnailDecodeWidth;
+                            image.UriSource = new Uri(item.Path);
+                            image.EndInit();
+                            image.Freeze();
+                            thumb = image;
+                            s_thumbCache[key] = thumb;
+                        }
+                        catch
+                        {
+                            continue; // unreadable or deleted meanwhile
+                        }
+                    }
+                    var ready = thumb;
+                    Dispatcher.BeginInvoke(new Action(() => item.Thumbnail = ready));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Window closed.
+            }
+        }
+
+        // ---------- Actions ----------
+
+        private void Tile_Click(object sender, RoutedEventArgs e)
+        {
+            if (((FrameworkElement)sender).DataContext is GalleryItem item) _openInEditor(item.Path);
+        }
+
+        // Hover actions. Each marks the click handled so it does not also reach the card (Tile_Click).
+        private void CopyAction_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (((FrameworkElement)sender).DataContext is GalleryItem item) Copy(item);
+        }
+
+        private void EditAction_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (((FrameworkElement)sender).DataContext is GalleryItem item) _openInEditor(item.Path);
+        }
+
+        /// <summary>Opens File Explorer with the screenshot selected.</summary>
+        private void ShowAction_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (((FrameworkElement)sender).DataContext is not GalleryItem item) return;
+            try
+            {
+                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{item.Path}\"");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не вдалося відкрити провідник:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void Tile_MouseEnter(object sender, MouseEventArgs e) =>
+            _hovered = ((FrameworkElement)sender).DataContext as GalleryItem;
+
+        private void Tile_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (ReferenceEquals(_hovered, ((FrameworkElement)sender).DataContext)) _hovered = null;
+        }
+
+        private void CopyItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (((FrameworkElement)sender).DataContext is GalleryItem item) Copy(item);
+        }
+
+        private void DeleteItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (((FrameworkElement)sender).DataContext is GalleryItem item) Delete(item);
+        }
+
+        private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Delete && _hovered != null && !Search.IsKeyboardFocusWithin)
+            {
+                Delete(_hovered);
+                e.Handled = true;
+            }
+        }
+
+        private bool _copying;
+
+        private void Copy(GalleryItem item)
+        {
+            if (_copying) return;
+            var screen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            BitmapSource image;
+            try
+            {
+                image = Gallery.Load(item.Path);
+            }
+            catch (Exception ex)
+            {
+                CopiedToast.Show("Не вдалося відкрити знімок: " + ex.Message, screen, error: true);
+                return;
+            }
+            _copying = true;
+            ClipboardHelper.SetImage(image,
+                succeeded: () =>
+                {
+                    // Copied: close the gallery, like the editor does, and confirm briefly.
+                    _copying = false;
+                    Close();
+                    CopiedToast.Show("Знімок скопійовано", screen);
+                },
+                failed: () =>
+                {
+                    _copying = false;
+                    CopiedToast.Show("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", screen, error: true);
+                });
+        }
+
+        private void Delete(GalleryItem item)
+        {
+            var answer = MessageBox.Show(this, $"Перемістити знімок {item.Name} у Кошик?", "BugShot",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+            try
+            {
+                Gallery.MoveToRecycleBin(item.Path);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не вдалося видалити:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            Reload();
+        }
+
+        private void Search_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            SearchHint.Visibility = string.IsNullOrEmpty(Search.Text) ? Visibility.Visible : Visibility.Collapsed;
+            if (IsLoaded) ApplyFilter();
+        }
+
+        private void Sort_Click(object sender, RoutedEventArgs e)
+        {
+            _gallery.OldestFirst = !_gallery.OldestFirst;
+            UpdateSortArrow();
+            Reload();
+            // No visible jump: the window stays cloaked (invisible but laid out) until it has its final
+            // size and position, and opens without the Windows animation.
+            SourceInitialized += (_, _) =>
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                int on = 1;
+                DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref on, sizeof(int));
+                DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref on, sizeof(int));
+            };
+            ContentFade.PrepareHidden(this);
+            ContentFade.EnableFadeOut(this, () => null);
+            Loaded += (_, _) =>
+            {
+                FitWindow();
+                Dispatcher.BeginInvoke(new Action(Reveal), DispatcherPriority.ContextIdle);
+                var fallback = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                fallback.Tick += (_, _) => { fallback.Stop(); Reveal(); };
+                fallback.Start();
+            };
+            // ViewportWidth is up to date only once the scroller reports the change.
+            Scroller.ScrollChanged += (_, e) => { if (e.ViewportWidthChange != 0) UpdateColumns(); };
+            Scroller.ScrollToTop();
+        }
+
+        private void UpdateSortArrow()
+        {
+            // Arrow down = newest first (default), up = oldest first.
+            SortArrow.RenderTransform = new RotateTransform(_gallery.OldestFirst ? 180 : 0);
+            SortArrow.ToolTip = _gallery.OldestFirst ? "Спочатку старіші" : "Спочатку новіші";
+        }
+    }
+}

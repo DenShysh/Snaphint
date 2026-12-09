@@ -1,0 +1,280 @@
+﻿using System;
+using System.Threading;
+using System.Windows;
+using System.Windows.Input;
+using Forms = System.Windows.Forms;
+
+namespace BugShot
+{
+    public partial class App : Application
+    {
+        private const string MutexName = "BugShot.SingleInstance";
+
+        private Mutex? _singleInstance;
+        private Forms.NotifyIcon? _tray;
+        private HotkeyManager? _hotkey;
+        private bool _capturing;
+        private Settings _settings = new();
+        private Forms.ToolStripMenuItem? _captureItem;
+        private HotkeyWindow? _hotkeyWindow;
+        private Gallery _gallery = new(Gallery.PicturesFolder);
+        private EditorWindow? _editor;
+        private GalleryWindow? _galleryWindow;
+        private Forms.ToolStripMenuItem? _autostartItem;
+
+        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string RunValue = "BugShot";
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+
+            _singleInstance = new Mutex(true, MutexName, out bool isFirst);
+            if (!isFirst)
+            {
+                MessageBox.Show("BugShot вже запущено. Шукайте іконку в треї.", "BugShot");
+                Shutdown();
+                return;
+            }
+
+            _settings = Settings.Load();
+            RefreshAutostartPath();
+            _gallery = new Gallery(Gallery.ResolveFolder(_settings.ScreenshotsFolder, out bool usedFallback));
+            CreateTray();
+
+            _hotkey = new HotkeyManager();
+            _hotkey.Pressed += (_, _) => StartCapture();
+            if (!RegisterHotkey())
+            {
+                _tray!.ShowBalloonTip(5000, "BugShot",
+                    $"Не вдалося зайняти {_settings.HotkeyText}: її вже використовує інша програма. " +
+                    "Знімок можна зробити з меню іконки в треї, а клавішу змінити там же.", Forms.ToolTipIcon.Warning);
+            }
+            else if (usedFallback && !_settings.FallbackNoticeShown)
+            {
+                // Told once: the folder next to the exe is read-only, so screenshots go to Pictures.
+                _settings.FallbackNoticeShown = true;
+                TrySaveSettings();
+                _tray!.ShowBalloonTip(6000, "BugShot",
+                    $"Готово. Натисніть {_settings.HotkeyText}, щоб зробити знімок. " +
+                    $"Знімки зберігаються в {_gallery.Folder}.", Forms.ToolTipIcon.Info);
+            }
+            else
+            {
+                _tray!.ShowBalloonTip(3000, "BugShot",
+                    $"Готово. Натисніть {_settings.HotkeyText}, щоб зробити знімок.", Forms.ToolTipIcon.Info);
+            }
+        }
+
+        private void TrySaveSettings()
+        {
+            try
+            {
+                _settings.Save();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Не вдалося зберегти налаштування:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        // ---------- Gallery ----------
+
+        private void ShowEditor(string path, bool galleryMode)
+        {
+            if (_editor == null)
+            {
+                _editor = new EditorWindow(_gallery, path, galleryMode);
+                _editor.Closed += (_, _) => _editor = null;
+                // Copying in an editor opened from the gallery closes the gallery too.
+                _editor.Copied += fromGallery => { if (fromGallery) _galleryWindow?.Close(); };
+                _editor.Show();
+            }
+            else
+            {
+                _editor.ShowFile(path, galleryMode);
+            }
+        }
+
+        private bool RegisterHotkey()
+        {
+            _captureItem!.Text = $"Зробити знімок ({_settings.HotkeyText})";
+            return _hotkey!.Register(_settings.HotkeyModifiers, _settings.HotkeyKey);
+        }
+
+        private void ChangeHotkey()
+        {
+            if (_hotkeyWindow != null)
+            {
+                _hotkeyWindow.Activate();
+                return;
+            }
+
+            // Free the current combination so it can be pressed again in the dialog.
+            _hotkey!.Unregister();
+            _hotkeyWindow = new HotkeyWindow(_settings.HotkeyModifiers, _settings.HotkeyKey);
+            bool saved = _hotkeyWindow.ShowDialog() == true;
+            var (mods, key) = (_hotkeyWindow.Modifiers, _hotkeyWindow.Key);
+            _hotkeyWindow = null;
+
+            if (!saved)
+            {
+                RegisterHotkey();
+                return;
+            }
+
+            var (oldMods, oldKey) = (_settings.HotkeyModifiers, _settings.HotkeyKey);
+            _settings.HotkeyModifiers = mods;
+            _settings.HotkeyKey = key;
+            if (RegisterHotkey())
+            {
+                TrySaveSettings();
+                _tray!.ShowBalloonTip(3000, "BugShot",
+                    $"Тепер знімок робиться клавішами {_settings.HotkeyText}.", Forms.ToolTipIcon.Info);
+            }
+            else
+            {
+                var taken = _settings.HotkeyText;
+                _settings.HotkeyModifiers = oldMods;
+                _settings.HotkeyKey = oldKey;
+                RegisterHotkey();
+                MessageBox.Show($"{taken} вже використовує інша програма. Залишаю {_settings.HotkeyText}.",
+                    "BugShot", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void OpenGallery()
+        {
+            if (_galleryWindow != null)
+            {
+                _galleryWindow.BringToFront();
+                return;
+            }
+            _galleryWindow = new GalleryWindow(_gallery, path => ShowEditor(path, galleryMode: true), _settings.HotkeyText);
+            _galleryWindow.Closed += (_, _) =>
+            {
+                _galleryWindow = null;
+                _gallery.OldestFirst = false; // next time the gallery opens newest first again
+            };
+            _galleryWindow.Show();
+        }
+
+        // ---------- Autostart (HKCU Run, no admin needed; the installer writes the same value) ----------
+
+        private static string ExeCommand => $"\"{Compat.ExePath}\"";
+
+        private static bool IsAutostartEnabled()
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue(RunValue) is string;
+        }
+
+        /// <summary>If autostart is on but points at another exe (moved or reinstalled), point it here.</summary>
+        private static void RefreshAutostartPath()
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+                if (key?.GetValue(RunValue) is string current &&
+                    !string.Equals(current, ExeCommand, StringComparison.OrdinalIgnoreCase))
+                    key.SetValue(RunValue, ExeCommand);
+            }
+            catch
+            {
+                // Not critical.
+            }
+        }
+
+        private void ToggleAutostart()
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+                if (IsAutostartEnabled()) key.DeleteValue(RunValue, throwOnMissingValue: false);
+                else key.SetValue(RunValue, ExeCommand);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Не вдалося змінити автозапуск:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            _autostartItem!.Checked = IsAutostartEnabled();
+        }
+
+        private void CreateTray()
+        {
+            var menu = new Forms.ContextMenuStrip();
+            _captureItem = new Forms.ToolStripMenuItem("Зробити знімок", null, (_, _) => StartCapture());
+            menu.Items.Add(_captureItem);
+            menu.Items.Add("Галерея", null, (_, _) => OpenGallery());
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("Гаряча клавіша…", null, (_, _) => ChangeHotkey());
+            _autostartItem = new Forms.ToolStripMenuItem("Запускати з Windows", null, (_, _) => ToggleAutostart())
+            {
+                Checked = IsAutostartEnabled(),
+            };
+            menu.Items.Add(_autostartItem);
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("Вихід", null, (_, _) => Shutdown());
+
+            _tray = new Forms.NotifyIcon
+            {
+                Icon = LoadTrayIcon(),
+                Text = "BugShot " + System.Diagnostics.FileVersionInfo.GetVersionInfo(Compat.ExePath).ProductVersion,
+                Visible = true,
+                ContextMenuStrip = menu,
+            };
+            _tray.MouseClick += (_, args) =>
+            {
+                if (args.Button == Forms.MouseButtons.Left) StartCapture();
+            };
+        }
+
+        private static System.Drawing.Icon LoadTrayIcon()
+        {
+            using var stream = typeof(App).Assembly.GetManifestResourceStream("BugShot.ico");
+            if (stream == null) return System.Drawing.SystemIcons.Application;
+            return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+        }
+
+        private void StartCapture()
+        {
+            if (_capturing) return;
+            _capturing = true;
+            try
+            {
+                var shot = ScreenCapture.CaptureVirtualScreen();
+                var overlay = new OverlayWindow(shot);
+                overlay.ShowDialog();
+
+                if (overlay.Result is { } cropped)
+                {
+                    var path = _gallery.SaveNew(cropped);
+                    ShowEditor(path, galleryMode: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Не вдалося зробити знімок:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _capturing = false;
+            }
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            _hotkey?.Dispose();
+            if (_tray != null)
+            {
+                _tray.Visible = false;
+                _tray.Dispose();
+            }
+            _singleInstance?.Dispose();
+            base.OnExit(e);
+        }
+    }
+}

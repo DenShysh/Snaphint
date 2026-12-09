@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Local app output: built exe for the installer, the owner's screenshots, built installers
+publish/
+installer/Output/
+Screenshots/

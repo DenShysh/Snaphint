@@ -1,0 +1,71 @@
+name: Release
+
+# Push a tag like v1.1.0 (it must match <Version> in src/BugShot/BugShot.csproj).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content src/BugShot/BugShot.csproj
+          $version = ($project.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1).Trim()
+          $tag = "$env:GITHUB_REF_NAME".TrimStart('v')
+          if ($tag -ne $version) {
+            Write-Error "Tag $env:GITHUB_REF_NAME does not match <Version>$version</Version> in BugShot.csproj"
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build BugShot.exe (.NET Framework 4.8)
+        run: dotnet build src/BugShot/BugShot.csproj -c Release
+
+      - name: Stage the exe for the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force publish | Out-Null
+          Copy-Item src/BugShot/bin/Release/net48/BugShot.exe publish/BugShot.exe
+          (Get-Item publish/BugShot.exe).VersionInfo | Format-List ProductVersion, FileVersion
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\BugShot.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem installer\Output
+
+      - name: Publish the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $notes = @"
+          ## BugShot $v
+
+          Lightweight screenshot tool for QA: capture an area, mark it up (rectangles, arrows, blur, text bubbles), copy it into your bug report.
+
+          **Download:** ``BugShot-Setup-$v.exe`` below. It installs for the current user, no administrator rights needed.
+
+          **Requirements:** Windows 10 (1903+) or Windows 11, x64 / x86 / ARM64. Uses .NET Framework 4.8, which is built into Windows, so nothing else to install.
+
+          **Note:** the installer isn't code-signed yet. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+
+          Default hotkey: **Ctrl+Shift+Q**.
+          "@
+          $notes = ($notes -split "`n" | ForEach-Object { $_ -replace '^\s{10}', '' }) -join "`n"
+          Set-Content release-notes.md $notes -Encoding utf8
+          gh release create "$env:GITHUB_REF_NAME" "installer/Output/BugShot-Setup-$v.exe" --title "BugShot $v" --notes-file release-notes.md
