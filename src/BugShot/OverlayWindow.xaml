@@ -9,6 +9,44 @@
         Background="Black"
         Cursor="Cross"
         WindowStartupLocation="Manual">
+    <Window.Resources>
+        <Style x:Key="ToolButton" TargetType="Button">
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="5" BorderThickness="1"
+                                BorderBrush="#FFE0E0E0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFDE6E6"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFE83E3E"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ToolIcon" TargetType="Path">
+            <Setter Property="Width" Value="20"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Stretch" Value="None"/>
+            <Setter Property="Stroke" Value="#FF333333"/>
+            <Setter Property="StrokeThickness" Value="1.7"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+        </Style>
+    </Window.Resources>
     <Grid>
         <!-- The frozen desktop, stretched over the window. -->
         <Image x:Name="Frozen" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
@@ -34,6 +72,32 @@
             <Border x:Name="SizeBadge" Background="#CC000000" CornerRadius="3" Padding="6,2"
                     Visibility="Collapsed" IsHitTestVisible="False">
                 <TextBlock x:Name="SizeText" Foreground="White" FontSize="12"/>
+            </Border>
+
+            <!-- Shown once an area is selected: what to do with it. -->
+            <Border x:Name="Toolbar" Background="White" CornerRadius="6" Padding="4" Visibility="Collapsed"
+                    Cursor="Arrow">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.35"/>
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource ToolButton}" Click="Screenshot_Click" ToolTip="Знімок (Enter)">
+                        <Path Style="{StaticResource ToolIcon}"
+                              Data="M2,6.5 H5.5 L7,4 H13 L14.5,6.5 H18 V16 H2 Z M10,8 A3,3 0 1 1 9.99,8 Z"/>
+                    </Button>
+                    <Button x:Name="VideoButton" Style="{StaticResource ToolButton}" Click="Video_Click">
+                        <Path Style="{StaticResource ToolIcon}" Data="M2,5.5 H13 V14.5 H2 Z M13,8.5 L18,5.5 V14.5 L13,11.5"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Click="Reselect_Click" ToolTip="Виділити заново">
+                        <Path Style="{StaticResource ToolIcon}" Data="M15.5,10 A5.5,5.5 0 1 1 13.5,5.6 M14,2 V6 H10"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Click="Cancel_Click" ToolTip="Скасувати (Esc)">
+                        <Path Style="{StaticResource ToolIcon}" Stroke="#FFE83E3E" StrokeThickness="2.2"
+                              Data="M5,5 L15,15 M15,5 L5,15"/>
+                    </Button>
+                    <TextBlock x:Name="ToolbarSize" Foreground="#FF222222" FontSize="14" VerticalAlignment="Center"
+                               Margin="10,0,8,0"/>
+                </StackPanel>
             </Border>
 
             <Border x:Name="Hint" Background="#CC000000" CornerRadius="4" Padding="10,6"

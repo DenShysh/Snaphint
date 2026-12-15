@@ -25,7 +25,22 @@ namespace BugShot
         {
             if (image.CanFreeze && !image.IsFrozen) image.Freeze();
             var stamp = Guid.NewGuid().ToString("N");
-            var data = BuildData(image, stamp);
+            Set(BuildData(image, stamp), stamp, succeeded, failed);
+        }
+
+        /// <summary>Copies a file the way Explorer does (paste attaches it); same callbacks as SetImage.</summary>
+        public static void SetFile(string path, Action succeeded, Action failed)
+        {
+            var stamp = Guid.NewGuid().ToString("N");
+            var data = new Forms.DataObject();
+            var files = new System.Collections.Specialized.StringCollection { path };
+            data.SetFileDropList(files);
+            data.SetData(StampFormat, false, stamp);
+            Set(data, stamp, succeeded, failed);
+        }
+
+        private static void Set(Forms.DataObject data, string stamp, Action succeeded, Action failed)
+        {
             int attempt = 0;
 
             void Try()

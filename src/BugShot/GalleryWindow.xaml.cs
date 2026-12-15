@@ -27,6 +27,7 @@ namespace BugShot
             Path = path;
             Stamp = stamp;
             Name = System.IO.Path.GetFileNameWithoutExtension(path);
+            IsVideo = Gallery.IsVideo(path);
         }
 
         public string Path { get; }
@@ -34,6 +35,13 @@ namespace BugShot
         /// <summary>Last write time, so an edited screenshot gets a fresh thumbnail.</summary>
         public long Stamp { get; }
         public bool ThumbnailRequested { get; set; }
+        public bool IsVideo { get; }
+
+        /// <summary>Middle hover action: edit a screenshot, play a video.</summary>
+        public string MainActionText => IsVideo ? "Відтворити" : "Редагувати";
+        public System.Windows.Media.Geometry MainActionIcon => System.Windows.Media.Geometry.Parse(IsVideo
+            ? "M5,3 L13,8 L5,13 Z"
+            : "M3,14 L3.5,11 L10.5,4 L13,6.5 L6,13.5 Z M9,5.5 L11.5,8");
 
         public ImageSource? Thumbnail
         {
@@ -236,7 +244,7 @@ namespace BugShot
         {
             var old = _all.ToDictionary(i => i.Path, StringComparer.OrdinalIgnoreCase);
             var items = new List<GalleryItem>();
-            foreach (var path in _gallery.List())
+            foreach (var path in _gallery.ListWithVideos())
             {
                 long stamp;
                 try { stamp = File.GetLastWriteTimeUtc(path).Ticks; }
@@ -330,7 +338,20 @@ namespace BugShot
                     var key = CacheKey(item);
                     if (!s_thumbCache.TryGetValue(key, out var thumb))
                     {
-                        try
+                        if (item.IsVideo)
+                        {
+                            // Windows' own video thumbnail; a just-saved file may need a moment.
+                            var frame = ShellThumbnail.Get(item.Path, ThumbnailDecodeWidth);
+                            if (frame == null)
+                            {
+                                Thread.Sleep(400);
+                                frame = ShellThumbnail.Get(item.Path, ThumbnailDecodeWidth);
+                            }
+                            if (frame == null) continue;
+                            thumb = frame;
+                            s_thumbCache[key] = thumb;
+                        }
+                        else try
                         {
                             var image = new BitmapImage();
                             image.BeginInit();
@@ -362,7 +383,26 @@ namespace BugShot
 
         private void Tile_Click(object sender, RoutedEventArgs e)
         {
-            if (((FrameworkElement)sender).DataContext is GalleryItem item) _openInEditor(item.Path);
+            if (((FrameworkElement)sender).DataContext is GalleryItem item) OpenItem(item);
+        }
+
+        /// <summary>A screenshot opens in the editor, a video in the default player.</summary>
+        private void OpenItem(GalleryItem item)
+        {
+            if (!item.IsVideo)
+            {
+                _openInEditor(item.Path);
+                return;
+            }
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Path) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не вдалося відкрити відео:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         // Hover actions. Each marks the click handled so it does not also reach the card (Tile_Click).
@@ -375,7 +415,7 @@ namespace BugShot
         private void EditAction_Click(object sender, RoutedEventArgs e)
         {
             e.Handled = true;
-            if (((FrameworkElement)sender).DataContext is GalleryItem item) _openInEditor(item.Path);
+            if (((FrameworkElement)sender).DataContext is GalleryItem item) OpenItem(item);
         }
 
         /// <summary>Opens File Explorer with the screenshot selected.</summary>
@@ -427,6 +467,24 @@ namespace BugShot
         {
             if (_copying) return;
             var screen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            if (item.IsVideo)
+            {
+                // The file itself goes on the clipboard: Ctrl+V attaches it in Jira, Slack, Teams, Explorer.
+                _copying = true;
+                ClipboardHelper.SetFile(item.Path,
+                    succeeded: () =>
+                    {
+                        _copying = false;
+                        Close();
+                        CopiedToast.Show("Відео скопійовано: вставте його через Ctrl+V", screen);
+                    },
+                    failed: () =>
+                    {
+                        _copying = false;
+                        CopiedToast.Show("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", screen, error: true);
+                    });
+                return;
+            }
             BitmapSource image;
             try
             {
@@ -455,7 +513,7 @@ namespace BugShot
 
         private void Delete(GalleryItem item)
         {
-            var answer = MessageBox.Show(this, $"Перемістити знімок {item.Name} у Кошик?", "BugShot",
+            var answer = MessageBox.Show(this, $"Перемістити {(item.IsVideo ? "відео" : "знімок")} {item.Name} у Кошик?", "BugShot",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
             try
@@ -481,27 +539,6 @@ namespace BugShot
             _gallery.OldestFirst = !_gallery.OldestFirst;
             UpdateSortArrow();
             Reload();
-            // No visible jump: the window stays cloaked (invisible but laid out) until it has its final
-            // size and position, and opens without the Windows animation.
-            SourceInitialized += (_, _) =>
-            {
-                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-                int on = 1;
-                DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref on, sizeof(int));
-                DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref on, sizeof(int));
-            };
-            ContentFade.PrepareHidden(this);
-            ContentFade.EnableFadeOut(this, () => null);
-            Loaded += (_, _) =>
-            {
-                FitWindow();
-                Dispatcher.BeginInvoke(new Action(Reveal), DispatcherPriority.ContextIdle);
-                var fallback = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-                fallback.Tick += (_, _) => { fallback.Stop(); Reveal(); };
-                fallback.Start();
-            };
-            // ViewportWidth is up to date only once the scroller reports the change.
-            Scroller.ScrollChanged += (_, e) => { if (e.ViewportWidthChange != 0) UpdateColumns(); };
             Scroller.ScrollToTop();
         }
 

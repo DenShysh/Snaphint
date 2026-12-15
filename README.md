@@ -7,11 +7,12 @@ Lightweight screenshot tool for QA engineers on Windows: capture an area, mark i
 ## Features
 
 - Lives in the system tray. Global hotkey **Ctrl+Shift+Q** (changeable from the tray menu).
-- Freezes the screen and lets you select an area; works across multiple monitors and display scaling (captures in real pixels).
+- Freezes the screen and lets you select an area; works across multiple monitors and display scaling (captures in real pixels). A toolbar under the selection offers **Screenshot** (Enter), **Video** (R), select again, cancel (Esc).
+- **Video up to 8 s** for animations, scrolls, hovers and sequences: sharp H.264 MP4 at 30 fps (60 fps in the tray menu), with the mouse cursor and clicks marked. A 3-second countdown in big digits, then a red frame and a timer with **Stop**, all kept out of the video; the hotkey stops it too. The finished video opens in the same window as a screenshot (playing in a loop, Space pauses) with Copy, Save as and Delete. Recorded with Windows' own Desktop Duplication and Media Foundation, so nothing extra is installed.
 - Editor with **Rectangle** (R), **Arrow** (A), **Blur** (B) for sensitive data and **Text** (T) speech bubbles. Shift keeps arrows at 45° and rectangles square. Undo/redo with Ctrl+Z / Ctrl+Y.
 - **Copy** (Ctrl+C) puts the image on the clipboard (PNG + bitmap) and closes the editor. **Save as…** (Ctrl+S), **Delete** (to the Recycle Bin).
 - Every screenshot is saved automatically as PNG (`bugshot_dd-MM-yy_HH-mm.png`) in a `Screenshots` folder next to the app.
-- **Gallery** with previews, search and sorting; click a preview to open it in the editor.
+- **Gallery** with previews, search and sorting; click a screenshot to open it in the editor, a video to play it. Copying a video puts the file on the clipboard, so Ctrl+V attaches it in Jira, Slack or Teams.
 - Start with Windows (optional).
 - One small `BugShot.exe` (~1 MB), no runtime to install: it uses .NET Framework 4.8, which is part of Windows 10 and 11.
 
@@ -61,10 +62,12 @@ Releases are built by GitHub Actions: push a tag `v<version>` that matches `<Ver
 
 - Живе в треї. Гаряча клавіша **Ctrl+Shift+Q** (змінюється в меню трею).
 - Екран «заморожується», область виділяється мишкою; кілька моніторів і масштабування екрана підтримуються (знімок у реальних пікселях).
+  Під виділенням з'являється панель: **Знімок** (Enter), **Відео** (R), виділити заново, скасувати (Esc).
+- **Відео до 8 с** для анімацій, скролів, ховерів і послідовностей дій: чітке H.264 MP4, 30 кадрів/с (60 вмикається в меню трею), курсор і кліки видно. Спочатку відлік 3 с великими цифрами, далі червона рамка й таймер із кнопкою **Стоп**, і нічого з цього у відео не потрапляє; зупинити можна й гарячою клавішею. Готове відео відкривається в такому ж вікні, як знімок (грає по колу, пробіл ставить на паузу), з кнопками Копіювати, Зберегти як і Видалити. Запис іде вбудованими засобами Windows (Desktop Duplication і Media Foundation), нічого додатково не встановлюється.
 - Редактор: **Прямокутник** (R), **Стрілка** (A), **Розмиття** (B) для чутливих даних, **Текст** (T) у «хмарці». Shift тримає стрілку під кутом 45°, а прямокутник робить квадратом. Скасувати / повернути: Ctrl+Z / Ctrl+Y.
 - **Копіювати** (Ctrl+C) кладе зображення в буфер обміну (PNG + звичайне зображення) і закриває редактор. **Зберегти як…** (Ctrl+S), **Видалити** (у Кошик).
 - Кожен знімок автоматично зберігається як PNG (`bugshot_dd-MM-yy_HH-mm.png`) у папку `Screenshots` поруч із програмою.
-- **Галерея** з прев'ю, пошуком і сортуванням; клік по прев'ю відкриває знімок у редакторі.
+- **Галерея** з прев'ю, пошуком і сортуванням; клік по знімку відкриває редактор, по відео вмикає програвач. «Скопіювати» для відео кладе файл у буфер, і Ctrl+V прикріплює його в Jira, Slack чи Teams.
 - Запуск разом із Windows (за бажанням).
 - Один невеликий `BugShot.exe` (~1 МБ) без встановлення додаткових компонентів: використовує .NET Framework 4.8, який входить до Windows 10 і 11.
 

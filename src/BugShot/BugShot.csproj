@@ -8,12 +8,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BugShot</AssemblyName>
     <RootNamespace>BugShot</RootNamespace>
     <!-- The one place to change the version: the installer reads it from BugShot.exe. -->
-    <Version>1.1.0</Version>
+    <Version>1.2.1</Version>
     <!-- Keep the version plain (no "+commit hash"), so the installer file name stays BugShot-Setup-1.1.0.exe. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets\BugShot.ico</ApplicationIcon>

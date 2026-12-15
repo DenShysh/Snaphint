@@ -59,12 +59,21 @@ namespace BugShot
             }
         }
 
-        /// <summary>All PNG files in the folder, newest first (or oldest first, see OldestFirst).</summary>
-        public List<string> List()
+        public static bool IsVideo(string path) =>
+            string.Equals(Path.GetExtension(path), ".mp4", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>All screenshots (PNG) in the folder, newest first (or oldest first, see OldestFirst).</summary>
+        public List<string> List() => List("*.png");
+
+        /// <summary>Screenshots and videos together, for the gallery grid.</summary>
+        public List<string> ListWithVideos() => List("*.png", "*.mp4");
+
+        private List<string> List(params string[] patterns)
         {
             if (!Directory.Exists(Folder)) return new List<string>();
+            var dir = new DirectoryInfo(Folder);
             // Order by the capture time in the name (survives edits), then the _2/_3 clash suffix.
-            var files = new DirectoryInfo(Folder).GetFiles("*.png")
+            var files = patterns.SelectMany(p => dir.GetFiles(p))
                 .Select(f => (Path: f.FullName, Key: SortKey(f)))
                 .ToList();
             var ordered = OldestFirst
@@ -107,6 +116,16 @@ namespace BugShot
             for (int i = 2; File.Exists(path); i++)
                 path = Path.Combine(Folder, $"{stamp}_{i}.png");
             SavePng(image, path);
+            return path;
+        }
+
+        /// <summary>A free path for a new video: bugshot_dd-MM-yy_HH-mm.mp4 (_2, _3… within the same minute).</summary>
+        public string NewVideoPath()
+        {
+            var stamp = "bugshot_" + DateTime.Now.ToString("dd-MM-yy_HH-mm", CultureInfo.InvariantCulture);
+            var path = Path.Combine(Folder, $"{stamp}.mp4");
+            for (int i = 2; File.Exists(path); i++)
+                path = Path.Combine(Folder, $"{stamp}_{i}.mp4");
             return path;
         }
 

@@ -21,6 +21,8 @@ namespace BugShot
         private EditorWindow? _editor;
         private GalleryWindow? _galleryWindow;
         private Forms.ToolStripMenuItem? _autostartItem;
+        private Forms.ToolStripMenuItem? _fpsItem;
+        private RecordingSession? _recording;
 
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValue = "BugShot";
@@ -99,9 +101,12 @@ namespace BugShot
 
         private bool RegisterHotkey()
         {
-            _captureItem!.Text = $"Зробити знімок ({_settings.HotkeyText})";
+            RegisterHotkeyText();
             return _hotkey!.Register(_settings.HotkeyModifiers, _settings.HotkeyKey);
         }
+
+        private void RegisterHotkeyText() =>
+            _captureItem!.Text = $"Знімок або відео ({_settings.HotkeyText})";
 
         private void ChangeHotkey()
         {
@@ -215,6 +220,11 @@ namespace BugShot
                 Checked = IsAutostartEnabled(),
             };
             menu.Items.Add(_autostartItem);
+            _fpsItem = new Forms.ToolStripMenuItem("Відео 60 кадрів/с (плавніше, файл більший)", null, (_, _) => ToggleVideoFps())
+            {
+                Checked = _settings.VideoFps == 60,
+            };
+            menu.Items.Add(_fpsItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("Вихід", null, (_, _) => Shutdown());
 
@@ -240,18 +250,28 @@ namespace BugShot
 
         private void StartCapture()
         {
+            // The same hotkey (or a tray click) during a recording stops it.
+            if (_recording != null)
+            {
+                _recording.Stop();
+                return;
+            }
             if (_capturing) return;
             _capturing = true;
             try
             {
                 var shot = ScreenCapture.CaptureVirtualScreen();
-                var overlay = new OverlayWindow(shot);
+                var overlay = new OverlayWindow(shot, $"до {MaxVideoSeconds} с");
                 overlay.ShowDialog();
 
-                if (overlay.Result is { } cropped)
+                if (overlay.Choice == OverlayChoice.Screenshot && overlay.Result is { } cropped)
                 {
                     var path = _gallery.SaveNew(cropped);
                     ShowEditor(path, galleryMode: false);
+                }
+                else if (overlay.Choice == OverlayChoice.Video)
+                {
+                    StartRecording(overlay.ScreenArea);
                 }
             }
             catch (Exception ex)
@@ -265,8 +285,47 @@ namespace BugShot
             }
         }
 
+        // ---------- Video ----------
+
+        private const int MaxVideoSeconds = 8;
+
+        private void StartRecording(Int32Rect area)
+        {
+            var session = new RecordingSession(area, _settings.VideoFps, TimeSpan.FromSeconds(MaxVideoSeconds),
+                _gallery.NewVideoPath());
+            _recording = session;
+            _captureItem!.Text = $"Зупинити запис ({_settings.HotkeyText})";
+            session.Finished += (path, error) =>
+            {
+                _recording = null;
+                RegisterHotkeyText();
+                if (error != null)
+                {
+                    MessageBox.Show("Не вдалося записати відео:\n" + error.Message, "BugShot",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                else if (path != null)
+                {
+                    // Like a screenshot: the result opens right away (playing), with Copy, Save as and Delete.
+                    var area = session.Area;
+                    var window = new VideoWindow(path, area.Width, area.Height);
+                    window.Show();
+                    window.Activate();
+                }
+            };
+            session.Start();
+        }
+
+        private void ToggleVideoFps()
+        {
+            _settings.VideoFps = _settings.VideoFps == 60 ? 30 : 60;
+            _fpsItem!.Checked = _settings.VideoFps == 60;
+            TrySaveSettings();
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
+            _recording?.Stop();
             _hotkey?.Dispose();
             if (_tray != null)
             {

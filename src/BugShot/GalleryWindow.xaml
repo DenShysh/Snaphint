@@ -9,6 +9,7 @@
         Background="#FFF4F4F4">
     <Window.Resources>
         <SolidColorBrush x:Key="Accent" Color="#FFE83E3E"/>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
         <Style x:Key="Tile" TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>
@@ -146,11 +147,19 @@
                                     </ContextMenu>
                                 </Button.ContextMenu>
                                 <StackPanel>
+                                    <Grid>
                                     <Border Height="{DynamicResource ThumbHeight}" Background="#FFEDEDED" CornerRadius="6,6,0,0" ClipToBounds="True">
                                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"
                                                HorizontalAlignment="Center" VerticalAlignment="Top"
                                                RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
+                                    <!-- Play badge on videos -->
+                                    <Grid IsHitTestVisible="False" Visibility="{Binding IsVideo, Converter={StaticResource BoolToVis}}">
+                                        <Ellipse Width="46" Height="46" Fill="#99000000"/>
+                                        <Path Data="M0,0 L14,8 L0,16 Z" Fill="White" HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                    </Grid>
+                                    </Grid>
                                     <!-- Name; on hover replaced by actions (same height, so the card doesn't jump) -->
                                     <Grid Height="46">
                                         <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
@@ -185,8 +194,8 @@
                                             </Button>
                                             <Button Style="{StaticResource CardAction}" Click="EditAction_Click">
                                                 <StackPanel>
-                                                    <Path Style="{StaticResource ActionIcon}" Data="M3,14 L3.5,11 L10.5,4 L13,6.5 L6,13.5 Z M9,5.5 L11.5,8"/>
-                                                    <TextBlock Text="Редагувати" Margin="0,2,0,0" HorizontalAlignment="Center"/>
+                                                    <Path Style="{StaticResource ActionIcon}" Data="{Binding MainActionIcon}"/>
+                                                    <TextBlock Text="{Binding MainActionText}" Margin="0,2,0,0" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Style="{StaticResource CardAction}" Click="ShowAction_Click">

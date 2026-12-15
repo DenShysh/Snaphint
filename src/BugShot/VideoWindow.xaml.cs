@@ -1,0 +1,232 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+namespace BugShot
+{
+    /// <summary>
+    /// Opens after a recording: plays the video in a loop, with Copy (the file), Save as and Delete,
+    /// in the same frame as the screenshot editor but without the tool palette.
+    /// </summary>
+    public partial class VideoWindow : Window
+    {
+        private const double Chrome = 32 + 80; // video margins + bottom bar and file line, in DIPs
+
+        private readonly string _path;
+        private readonly int _pixelWidth, _pixelHeight;
+        private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(200) };
+        private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(1.6) };
+        private bool _paused, _copying;
+
+        /// <summary>Raised after the file went to the clipboard (the window closes itself).</summary>
+        public event Action? Copied;
+
+        public VideoWindow(string path, int pixelWidth, int pixelHeight)
+        {
+            InitializeComponent();
+            _path = path;
+            _pixelWidth = pixelWidth;
+            _pixelHeight = pixelHeight;
+            Title = "BugShot · " + Path.GetFileNameWithoutExtension(path);
+            FileLabel.Text = Path.GetFileName(path);
+            UpdateInfo();
+
+            PlaceOnScreen();
+            _clock.Tick += (_, _) => UpdateInfo();
+            _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
+            PreviewKeyDown += OnKey;
+            Loaded += (_, _) =>
+            {
+                Player.Source = new Uri(_path);
+                Player.Play();
+                _clock.Start();
+            };
+            Closed += (_, _) =>
+            {
+                _clock.Stop();
+                Player.Close(); // releases the file, so it can be deleted or moved
+            };
+        }
+
+        /// <summary>Video at 100% if it fits in 90% of the monitor under the mouse, centred there.</summary>
+        private void PlaceOnScreen()
+        {
+            var cursor = Forms.Cursor.Position;
+            var work = Forms.Screen.FromPoint(cursor).WorkingArea;
+            double scale = GetMonitorScale(cursor);
+            double primary = GetMonitorScale(new System.Drawing.Point(0, 0));
+
+            double maxW = work.Width * 0.9 / scale, maxH = work.Height * 0.9 / scale;
+            double w = _pixelWidth / scale + 32 + 16, h = _pixelHeight / scale + Chrome + 40; // + window frame
+            double fit = Math.Min(1, Math.Min(maxW / w, maxH / h));
+            Width = Math.Max(MinWidth, w * fit);
+            Height = Math.Max(MinHeight, h * fit);
+            Left = (work.Left + (work.Width - Width * scale) / 2) / primary;
+            Top = (work.Top + (work.Height - Height * scale) / 2) / primary;
+        }
+
+        private void UpdateInfo()
+        {
+            var size = $"{_pixelWidth} × {_pixelHeight} px";
+            if (Player.NaturalDuration.HasTimeSpan)
+            {
+                var pos = Player.Position;
+                var total = Player.NaturalDuration.TimeSpan;
+                InfoText.Text = $"{size}   ·   {pos.TotalSeconds:0.0} / {total.TotalSeconds:0.0} с";
+            }
+            else
+            {
+                InfoText.Text = size;
+            }
+        }
+
+        private void OnKey(object sender, KeyEventArgs e)
+        {
+            bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+            if (ctrl && e.Key == Key.C) Copy();
+            else if (ctrl && e.Key == Key.S) SaveAs();
+            else if (e.Key == Key.Delete) Delete();
+            else if (e.Key == Key.Space) TogglePause();
+            else if (e.Key == Key.Escape) Close();
+            else return;
+            e.Handled = true;
+        }
+
+        // ---------- Playback ----------
+
+        private void Player_MediaOpened(object sender, RoutedEventArgs e) => UpdateInfo();
+
+        private void Player_MediaEnded(object sender, RoutedEventArgs e)
+        {
+            Player.Position = TimeSpan.Zero;
+            Player.Play();
+        }
+
+        private void Player_MediaFailed(object sender, ExceptionRoutedEventArgs e)
+        {
+            // Rare (e.g. Windows "N" editions without media components): the file is still saved and usable.
+            ShowToast("Не вдалося відтворити відео тут, але файл збережено");
+        }
+
+        private void Video_Click(object sender, MouseButtonEventArgs e) => TogglePause();
+
+        private void TogglePause()
+        {
+            _paused = !_paused;
+            if (_paused) Player.Pause();
+            else Player.Play();
+            PausedBadge.Visibility = _paused ? Visibility.Visible : Visibility.Collapsed;
+            // The button shows what a click will do: play while paused, pause while playing.
+            PlayPauseIcon.Data = System.Windows.Media.Geometry.Parse(_paused ? "M6.5,4 L15.5,10 L6.5,16 Z" : "M7,4 V16 M13,4 V16");
+        }
+
+        private void PlayPause_Click(object sender, RoutedEventArgs e) => TogglePause();
+
+        // ---------- Bottom bar ----------
+
+        private void Copy_Click(object sender, RoutedEventArgs e) => Copy();
+        private void SaveAs_Click(object sender, RoutedEventArgs e) => SaveAs();
+        private void Delete_Click(object sender, RoutedEventArgs e) => Delete();
+
+        private void Copy()
+        {
+            if (_copying) return;
+            _copying = true;
+            var screen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            ClipboardHelper.SetFile(_path,
+                succeeded: () =>
+                {
+                    // Like the editor: the job is done, get out of the way and say so briefly.
+                    _copying = false;
+                    Close();
+                    Copied?.Invoke();
+                    CopiedToast.Show("Відео скопійовано: вставте його через Ctrl+V", screen);
+                },
+                failed: () =>
+                {
+                    _copying = false;
+                    CopiedToast.Show("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", screen, error: true);
+                });
+        }
+
+        private void SaveAs()
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Зберегти відео",
+                Filter = "Відео MP4 (*.mp4)|*.mp4",
+                DefaultExt = ".mp4",
+                FileName = Path.GetFileName(_path),
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                File.Copy(_path, dialog.FileName, overwrite: true);
+                ShowToast("Збережено");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не вдалося зберегти:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void Delete()
+        {
+            var answer = MessageBox.Show(this, $"Перемістити відео {Path.GetFileName(_path)} у Кошик?",
+                "BugShot", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+            Player.Close(); // the player holds the file open
+            try
+            {
+                Gallery.MoveToRecycleBin(_path);
+                Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не вдалося видалити:\n" + ex.Message, "BugShot",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Player.Source = new Uri(_path);
+                Player.Play();
+            }
+        }
+
+        private void ShowToast(string text)
+        {
+            ToastText.Text = text;
+            Toast.Visibility = Visibility.Visible;
+            _toastTimer.Stop();
+            _toastTimer.Start();
+        }
+
+        // ---------- Monitor scale ----------
+
+        private static double GetMonitorScale(System.Drawing.Point point)
+        {
+            try
+            {
+                var monitor = MonitorFromPoint(new POINT { X = point.X, Y = point.Y }, 2 /* nearest */);
+                if (GetDpiForMonitor(monitor, 0, out uint dpiX, out _) == 0 && dpiX > 0) return dpiX / 96.0;
+            }
+            catch
+            {
+                // Older Windows: fall through.
+            }
+            return 1.0;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X; public int Y; }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+    }
+}

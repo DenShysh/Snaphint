@@ -20,6 +20,9 @@ namespace BugShot
         /// <summary>Set once the user was told screenshots go to Pictures because the exe folder is read-only.</summary>
         public bool FallbackNoticeShown { get; set; }
 
+        /// <summary>Video frame rate: 30 (default) or 60.</summary>
+        public int VideoFps { get; set; } = 30;
+
         public string HotkeyText => FormatHotkey(HotkeyModifiers, HotkeyKey);
 
         private static readonly string FilePath = Path.Combine(
@@ -58,6 +61,7 @@ namespace BugShot
             [DataMember(EmitDefaultValue = false)] public string? HotkeyKey;
             [DataMember(EmitDefaultValue = false)] public string? ScreenshotsFolder;
             [DataMember] public bool FallbackNoticeShown;
+            [DataMember(EmitDefaultValue = false)] public int VideoFps;
         }
 
         private string ToJson()
@@ -68,6 +72,7 @@ namespace BugShot
                 HotkeyKey = HotkeyKey.ToString(),
                 ScreenshotsFolder = ScreenshotsFolder,
                 FallbackNoticeShown = FallbackNoticeShown,
+                VideoFps = VideoFps,
             };
             using var stream = new MemoryStream();
             new DataContractJsonSerializer(typeof(Dto)).WriteObject(stream, dto);
@@ -83,6 +88,7 @@ namespace BugShot
             if (Enum.TryParse(d.HotkeyKey, out Key key)) s.HotkeyKey = key;
             if (d.ScreenshotsFolder != null) s.ScreenshotsFolder = d.ScreenshotsFolder;
             s.FallbackNoticeShown = d.FallbackNoticeShown;
+            if (d.VideoFps is 30 or 60) s.VideoFps = d.VideoFps;
             return s;
         }
         public static bool IsModifierKey(Key key) => key is
