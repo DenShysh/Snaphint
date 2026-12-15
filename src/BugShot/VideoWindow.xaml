@@ -35,12 +35,25 @@
 
         <!-- Bottom bar, as in the editor -->
         <Border Grid.Row="1" Style="{StaticResource GlassCard}" Margin="12,0,12,12" Padding="6,4">
+            <StackPanel>
+            <!-- Timeline: click or drag to jump to any moment -->
+            <DockPanel Margin="8,2,8,0">
+                <TextBlock x:Name="PositionText" DockPanel.Dock="Left" Text="0:00.0" FontSize="11.5" MinWidth="40"
+                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="DurationText" DockPanel.Dock="Right" Text="0:00.0" FontSize="11.5" MinWidth="40"
+                           TextAlignment="Right" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                <Slider x:Name="Seek" Style="{StaticResource SeekSlider}" Margin="8,0" Minimum="0" Maximum="1"
+                        SmallChange="1" LargeChange="1"
+                        PreviewMouseMove="Seek_PreviewMouseMove" LostMouseCapture="Seek_LostMouseCapture"
+                        PreviewMouseLeftButtonDown="Seek_PreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="Seek_PreviewMouseLeftButtonUp"/>
+            </DockPanel>
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource DangerIconButton}"
                         ToolTip="Видалити (Delete)" Click="Delete_Click">
                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE74D;"/>
                 </Button>
-                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="Пауза / відтворити (пробіл)" Click="PlayPause_Click">
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="Пауза / відтворити (пробіл). Стрілки ← →: на 1 с назад / вперед" Click="PlayPause_Click">
                     <TextBlock x:Name="PlayPauseIcon" Style="{StaticResource Glyph}" Text="&#xE769;"/>
                 </Button>
                 <Border DockPanel.Dock="Left" Style="{StaticResource BarSeparator}"/>
@@ -58,6 +71,7 @@
                     <TextBlock x:Name="FileLabel" Style="{StaticResource ChipText}"/>
                 </Border>
             </DockPanel>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>

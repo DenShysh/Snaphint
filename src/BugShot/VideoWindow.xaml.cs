@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -14,11 +15,11 @@ namespace BugShot
     /// </summary>
     public partial class VideoWindow : Window
     {
-        private const double Chrome = 32 + 62; // video margins + floating bottom bar, in DIPs
+        private const double Chrome = 32 + 86; // video margins + floating bottom bar with the timeline, in DIPs
 
         private readonly string _path;
         private readonly int _pixelWidth, _pixelHeight;
-        private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(200) };
+        private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(40) }; // smooth timeline
         private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(1.6) };
         private bool _paused, _copying;
 
@@ -71,17 +72,14 @@ namespace BugShot
 
         private void UpdateInfo()
         {
-            var size = $"{_pixelWidth} × {_pixelHeight} px";
-            if (Player.NaturalDuration.HasTimeSpan)
-            {
-                var pos = Player.Position;
-                var total = Player.NaturalDuration.TimeSpan;
-                InfoText.Text = $"{size}   ·   {pos.TotalSeconds:0.0} / {total.TotalSeconds:0.0} с";
-            }
-            else
-            {
-                InfoText.Text = size;
-            }
+            InfoText.Text = $"{_pixelWidth} × {_pixelHeight} px";
+            if (!Player.NaturalDuration.HasTimeSpan) return;
+            var total = Player.NaturalDuration.TimeSpan;
+            Seek.Maximum = total.TotalSeconds;
+            DurationText.Text = FormatTime(total);
+            if (_scrubbing) return; // the mouse drives the timeline
+            Seek.Value = Compat.Clamp(Player.Position.TotalSeconds, 0, Seek.Maximum);
+            PositionText.Text = FormatTime(Player.Position);
         }
 
         private void OnKey(object sender, KeyEventArgs e)
@@ -91,6 +89,8 @@ namespace BugShot
             else if (ctrl && e.Key == Key.S) SaveAs();
             else if (e.Key == Key.Delete) Delete();
             else if (e.Key == Key.Space) TogglePause();
+            else if (e.Key == Key.Left) Step(-1);
+            else if (e.Key == Key.Right) Step(1);
             else if (e.Key == Key.Escape) Close();
             else return;
             e.Handled = true;
@@ -125,6 +125,66 @@ namespace BugShot
         }
 
         private void PlayPause_Click(object sender, RoutedEventArgs e) => TogglePause();
+
+        // ---------- Timeline ----------
+
+        private bool _scrubbing, _resumeAfterScrub;
+
+        /// <summary>Press anywhere on the timeline and drag: the video follows the mouse, paused while you drag.</summary>
+        private void Seek_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            if (!Player.NaturalDuration.HasTimeSpan) return;
+            _scrubbing = true;
+            _resumeAfterScrub = !_paused;
+            if (!_paused) Player.Pause();
+            Seek.CaptureMouse();
+            ScrubTo(e);
+        }
+
+        private void Seek_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_scrubbing) return;
+            ScrubTo(e);
+            e.Handled = true;
+        }
+
+        private void Seek_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_scrubbing) return;
+            Seek.ReleaseMouseCapture(); // ends the scrub in LostMouseCapture
+            e.Handled = true;
+        }
+
+        private void Seek_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            if (!_scrubbing) return;
+            _scrubbing = false;
+            if (_resumeAfterScrub) Player.Play();
+        }
+
+        private void ScrubTo(MouseEventArgs e)
+        {
+            if (Seek.Template.FindName("PART_Track", Seek) is not Track track) return;
+            double seconds = Compat.Clamp(track.ValueFromPoint(e.GetPosition(track)), 0, Seek.Maximum);
+            SeekTo(seconds);
+        }
+
+        /// <summary>← and → step one second back or forward.</summary>
+        private void Step(double seconds)
+        {
+            if (!Player.NaturalDuration.HasTimeSpan) return;
+            SeekTo(Compat.Clamp(Player.Position.TotalSeconds + seconds, 0, Seek.Maximum));
+        }
+
+        private void SeekTo(double seconds)
+        {
+            Seek.Value = seconds;
+            Player.Position = TimeSpan.FromSeconds(seconds);
+            PositionText.Text = FormatTime(TimeSpan.FromSeconds(seconds));
+        }
+
+        private static string FormatTime(TimeSpan t) => $"{(int)t.TotalMinutes}:{t.Seconds:00}.{t.Milliseconds / 100}";
 
         // ---------- Bottom bar ----------
 
