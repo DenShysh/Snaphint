@@ -128,54 +128,57 @@ namespace BugShot
 
         // ---------- Timeline ----------
 
-        private bool _scrubbing, _pausedForDrag;
+        private bool _scrubbing;
 
         /// <summary>
-        /// Click on the timeline: jump there and keep playing. Press and drag: the video pauses and follows the mouse,
-        /// then plays on when released. (Seeking right after Pause() is unreliable in MediaElement: a single click
-        /// then lands back where it was, so a click never pauses.)
+        /// Click on the timeline to jump there; press and drag to scrub. Playback is never paused for this:
+        /// MediaElement drops a seek made right after Pause()/Play(), while seeks during steady playback
+        /// (or a steady pause) land exactly.
         /// </summary>
         private void Seek_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
             if (!Player.NaturalDuration.HasTimeSpan) return;
             _scrubbing = true;
-            _pausedForDrag = false;
+            _lastScrub = -1;
             Seek.CaptureMouse();
             ScrubTo(e);
         }
 
         private void Seek_PreviewMouseMove(object sender, MouseEventArgs e)
         {
-            if (!_scrubbing) return;
+            if (!_scrubbing || e.LeftButton != MouseButtonState.Pressed) return;
             e.Handled = true;
-            if (!_pausedForDrag && !_paused)
-            {
-                _pausedForDrag = true;
-                Player.Pause();
-            }
             ScrubTo(e);
         }
 
         private void Seek_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             if (!_scrubbing) return;
-            Seek.ReleaseMouseCapture(); // ends the scrub in LostMouseCapture
             e.Handled = true;
+            ScrubTo(e);
+            Seek.ReleaseMouseCapture();
         }
 
         private void Seek_LostMouseCapture(object sender, MouseEventArgs e)
         {
-            if (!_scrubbing) return;
+            // LostMouseCapture bubbles up from the slider's parts too: only the slider's own counts.
+            if (!ReferenceEquals(e.OriginalSource, Seek)) return;
             _scrubbing = false;
-            if (_pausedForDrag) Player.Play();
-            _pausedForDrag = false;
         }
+
+        private double _lastScrub = -1;
 
         private void ScrubTo(MouseEventArgs e)
         {
-            if (Seek.Template.FindName("PART_Track", Seek) is not Track track) return;
-            double seconds = Compat.Clamp(track.ValueFromPoint(e.GetPosition(track)), 0, Seek.Maximum);
+            // Value under the mouse; the thumb centre travels from thumb/2 to width - thumb/2.
+            if (Seek.Template.FindName("PART_Track", Seek) is not Track track || track.ActualWidth <= 0) return;
+            double thumb = track.Thumb?.ActualWidth ?? 0;
+            double usable = Math.Max(1, track.ActualWidth - thumb);
+            double fraction = Compat.Clamp((e.GetPosition(track).X - thumb / 2) / usable, 0, 1);
+            double seconds = fraction * Seek.Maximum;
+            if (Math.Abs(seconds - _lastScrub) < 0.03) return; // same spot: don't restart the seek
+            _lastScrub = seconds;
             SeekTo(seconds);
         }
 

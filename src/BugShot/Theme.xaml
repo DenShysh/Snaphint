@@ -299,7 +299,8 @@
     </Style>
     <Style x:Key="SeekSlider" TargetType="Slider">
         <Setter Property="Focusable" Value="False"/>
-        <Setter Property="IsMoveToPointEnabled" Value="True"/>
+        <!-- Off: with it on, Slider handles the press itself (before our handlers) and moves only the thumb. -->
+        <Setter Property="IsMoveToPointEnabled" Value="False"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Height" Value="22"/>
         <Setter Property="Template">
