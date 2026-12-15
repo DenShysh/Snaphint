@@ -266,13 +266,12 @@ namespace BugShot
 
         private void Delete()
         {
-            var answer = MessageBox.Show(this, $"Перемістити відео {Path.GetFileName(_path)} у Кошик?",
-                "BugShot", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return;
+            // No confirmation (the owner's choice): the file goes to the Recycle Bin and can be restored from there.
             Player.Close(); // the player holds the file open
             try
             {
                 Gallery.MoveToRecycleBin(_path);
+                CopiedToast.Show("Переміщено в Кошик", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
                 Close();
             }
             catch (Exception ex)

@@ -247,15 +247,13 @@ namespace BugShot
         private void Delete()
         {
             if (_path == null) return;
-            var answer = MessageBox.Show(this,
-                $"Перемістити знімок {System.IO.Path.GetFileName(_path)} у Кошик?",
-                "BugShot", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return;
+            // No confirmation (the owner's choice): the file goes to the Recycle Bin and can be restored from there.
 
             int index = Math.Max(CurrentIndex, 0);
             try
             {
                 Gallery.MoveToRecycleBin(_path);
+                CopiedToast.Show("Переміщено в Кошик", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
             }
             catch (Exception ex)
             {

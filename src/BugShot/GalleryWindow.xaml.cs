@@ -512,12 +512,11 @@ namespace BugShot
 
         private void Delete(GalleryItem item)
         {
-            var answer = MessageBox.Show(this, $"Перемістити {(item.IsVideo ? "відео" : "знімок")} {item.Name} у Кошик?", "BugShot",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return;
+            // No confirmation (the owner's choice): the file goes to the Recycle Bin and can be restored from there.
             try
             {
                 Gallery.MoveToRecycleBin(item.Path);
+                CopiedToast.Show("Переміщено в Кошик", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
             }
             catch (Exception ex)
             {
