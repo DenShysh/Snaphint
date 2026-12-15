@@ -128,16 +128,19 @@ namespace BugShot
 
         // ---------- Timeline ----------
 
-        private bool _scrubbing, _resumeAfterScrub;
+        private bool _scrubbing, _pausedForDrag;
 
-        /// <summary>Press anywhere on the timeline and drag: the video follows the mouse, paused while you drag.</summary>
+        /// <summary>
+        /// Click on the timeline: jump there and keep playing. Press and drag: the video pauses and follows the mouse,
+        /// then plays on when released. (Seeking right after Pause() is unreliable in MediaElement: a single click
+        /// then lands back where it was, so a click never pauses.)
+        /// </summary>
         private void Seek_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
             if (!Player.NaturalDuration.HasTimeSpan) return;
             _scrubbing = true;
-            _resumeAfterScrub = !_paused;
-            if (!_paused) Player.Pause();
+            _pausedForDrag = false;
             Seek.CaptureMouse();
             ScrubTo(e);
         }
@@ -145,8 +148,13 @@ namespace BugShot
         private void Seek_PreviewMouseMove(object sender, MouseEventArgs e)
         {
             if (!_scrubbing) return;
-            ScrubTo(e);
             e.Handled = true;
+            if (!_pausedForDrag && !_paused)
+            {
+                _pausedForDrag = true;
+                Player.Pause();
+            }
+            ScrubTo(e);
         }
 
         private void Seek_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -160,7 +168,8 @@ namespace BugShot
         {
             if (!_scrubbing) return;
             _scrubbing = false;
-            if (_resumeAfterScrub) Player.Play();
+            if (_pausedForDrag) Player.Play();
+            _pausedForDrag = false;
         }
 
         private void ScrubTo(MouseEventArgs e)
