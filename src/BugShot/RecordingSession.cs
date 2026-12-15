@@ -158,7 +158,8 @@ namespace BugShot
             {
                 int left = Math.Max(1, (int)Math.Ceiling((_countdownEnd - DateTime.UtcNow).TotalSeconds));
                 _countdownText.Text = left.ToString();
-                _time.Text = $"Старт за {left} с…";
+                // The countdown is shown in big digits inside the area; the panel just shows the time limit.
+                _time.Text = $"0:00 / 0:{(int)_maxLength.TotalSeconds:00}";
                 return;
             }
             if (_time.Text == "Зберігаю…") return;
