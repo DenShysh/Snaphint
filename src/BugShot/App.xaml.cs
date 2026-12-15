@@ -58,13 +58,13 @@ namespace BugShot
                 _settings.FallbackNoticeShown = true;
                 TrySaveSettings();
                 _tray!.ShowBalloonTip(6000, "BugShot",
-                    $"Готово. Натисніть {_settings.HotkeyText}, щоб зробити знімок. " +
+                    $"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео. " +
                     $"Знімки зберігаються в {_gallery.Folder}.", Forms.ToolTipIcon.Info);
             }
             else
             {
                 _tray!.ShowBalloonTip(3000, "BugShot",
-                    $"Готово. Натисніть {_settings.HotkeyText}, щоб зробити знімок.", Forms.ToolTipIcon.Info);
+                    $"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео.", Forms.ToolTipIcon.Info);
             }
         }
 
