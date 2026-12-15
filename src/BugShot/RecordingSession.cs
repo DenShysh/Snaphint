@@ -73,8 +73,9 @@ namespace BugShot
             frameGrid.Children.Add(digits);
             _frame.Content = frameGrid;
 
+            var res = Application.Current;
             _dot = new Ellipse { Width = 10, Height = 10, Fill = Brushes.Gray, Margin = new Thickness(4, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            _time = new TextBlock { FontSize = 14, Foreground = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x22)), VerticalAlignment = VerticalAlignment.Center, MinWidth = 96 };
+            _time = new TextBlock { FontSize = 14, Foreground = (Brush)res.FindResource("TextPrimary"), FontFamily = (FontFamily)res.FindResource("UiFont"), VerticalAlignment = VerticalAlignment.Center, MinWidth = 96 };
             var stop = new Button
             {
                 Content = new StackPanel
@@ -82,25 +83,23 @@ namespace BugShot
                     Orientation = Orientation.Horizontal,
                     Children =
                     {
-                        new Rectangle { Width = 10, Height = 10, Fill = new SolidColorBrush(Color.FromRgb(0xE8, 0x3E, 0x3E)), RadiusX = 1.5, RadiusY = 1.5, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center },
-                        new TextBlock { Text = "Стоп", FontSize = 13, VerticalAlignment = VerticalAlignment.Center },
+                        // Segoe Fluent Icons "Stop" glyph, red as the recording dot.
+                        new TextBlock { Text = "\uE71A", Style = (Style)res.FindResource("Glyph"), FontSize = 12, Foreground = (Brush)res.FindResource("Danger"), Margin = new Thickness(0, 1, 7, 0) },
+                        new TextBlock { Text = "Стоп", FontSize = 13, FontFamily = (FontFamily)res.FindResource("UiFont"), VerticalAlignment = VerticalAlignment.Center },
                     },
                 },
-                Padding = new Thickness(10, 4, 10, 4),
+                Style = (Style)res.FindResource("PillButton"),
+                Padding = new Thickness(12, 4, 12, 4),
                 Margin = new Thickness(6, 0, 0, 0),
-                Cursor = Cursors.Hand,
-                Focusable = false,
-                Background = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE0, 0xE0, 0xE0)),
             };
             stop.Click += (_, _) => Stop();
             _panel = MakeWindow(new Int32Rect(rec.X, rec.Y + rec.Height + band + 4, 10, 10), clickThrough: false);
             _panel.SizeToContent = SizeToContent.WidthAndHeight;
             _panel.Content = new Border
             {
-                Background = Brushes.White,
-                CornerRadius = new CornerRadius(6),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xD0, 0xD0, 0xD0)),
+                Background = new SolidColorBrush(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)),
+                CornerRadius = new CornerRadius(14),
+                BorderBrush = (Brush)res.FindResource("GlassBorder"),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(8, 5, 5, 5),
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _dot, _time, stop } },

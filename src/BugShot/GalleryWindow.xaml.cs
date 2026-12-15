@@ -39,9 +39,8 @@ namespace BugShot
 
         /// <summary>Middle hover action: edit a screenshot, play a video.</summary>
         public string MainActionText => IsVideo ? "Відтворити" : "Редагувати";
-        public System.Windows.Media.Geometry MainActionIcon => System.Windows.Media.Geometry.Parse(IsVideo
-            ? "M5,3 L13,8 L5,13 Z"
-            : "M3,14 L3.5,11 L10.5,4 L13,6.5 L6,13.5 Z M9,5.5 L11.5,8");
+        /// <summary>Segoe Fluent Icons glyph: Play or Edit.</summary>
+        public string MainActionGlyph => IsVideo ? "\uE768" : "\uE70F";
 
         public ImageSource? Thumbnail
         {
@@ -65,8 +64,8 @@ namespace BugShot
         private const int ThumbnailDecodeWidth = 600;
         private const double OpenCardWidth = 300;  // card width when the window opens
         private const double MinCardWidth = 260;   // cards never get narrower than this on resize
-        private const double CardMargin = 12;      // 6 px on each side of a card
-        private const double CardBorder = 2;
+        private const double CardMargin = 14;      // 7 px on each side of a card
+        private const double CardBorder = 12;      // 1 px border + 5 px inset of the thumbnail, each side
         private const double ScrollerPadding = 16; // 8 px on each side
         private const double ThumbAspect = 168.0 / 300.0;
         private System.Windows.Controls.Primitives.UniformGrid? _panel;
@@ -545,8 +544,15 @@ namespace BugShot
         private void UpdateSortArrow()
         {
             // Arrow down = newest first (default), up = oldest first.
-            SortArrow.RenderTransform = new RotateTransform(_gallery.OldestFirst ? 180 : 0);
+            SortArrow.Text = _gallery.OldestFirst ? "\uE74A" : "\uE74B";
             SortArrow.ToolTip = _gallery.OldestFirst ? "Спочатку старіші" : "Спочатку новіші";
+        }
+
+        /// <summary>The magnifier turns into × while the field has text and is hovered.</summary>
+        private void ClearSearch_Click(object sender, RoutedEventArgs e)
+        {
+            Search.Clear();
+            Search.Focus();
         }
     }
 }

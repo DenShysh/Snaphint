@@ -14,7 +14,7 @@ namespace BugShot
     /// </summary>
     public partial class VideoWindow : Window
     {
-        private const double Chrome = 32 + 80; // video margins + bottom bar and file line, in DIPs
+        private const double Chrome = 32 + 62; // video margins + floating bottom bar, in DIPs
 
         private readonly string _path;
         private readonly int _pixelWidth, _pixelHeight;
@@ -121,7 +121,7 @@ namespace BugShot
             else Player.Play();
             PausedBadge.Visibility = _paused ? Visibility.Visible : Visibility.Collapsed;
             // The button shows what a click will do: play while paused, pause while playing.
-            PlayPauseIcon.Data = System.Windows.Media.Geometry.Parse(_paused ? "M6.5,4 L15.5,10 L6.5,16 Z" : "M7,4 V16 M13,4 V16");
+            PlayPauseIcon.Text = _paused ? "\uE768" : "\uE769"; // Segoe Fluent Icons: Play / Pause
         }
 
         private void PlayPause_Click(object sender, RoutedEventArgs e) => TogglePause();

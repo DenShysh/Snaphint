@@ -7,19 +7,31 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
-        Topmost="True">
-    <StackPanel Margin="20" Width="340">
-        <TextBlock Text="Натисніть нову комбінацію клавіш (наприклад, Ctrl+Shift+Q)."
-                   TextWrapping="Wrap" Margin="0,0,0,12"/>
-        <Border BorderBrush="#FFE83E3E" BorderThickness="2" CornerRadius="4" Padding="10,8">
-            <TextBlock x:Name="Combo" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-        </Border>
-        <TextBlock x:Name="Hint" Foreground="#FF888888" TextWrapping="Wrap" Margin="0,8,0,0"
-                   Text="Потрібна клавіша Ctrl, Alt або Win разом зі звичайною клавішею."/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="ResetButton" Content="За замовчуванням" Padding="12,4" Margin="0,0,8,0" Click="Reset_Click" Focusable="False"/>
-            <Button x:Name="SaveButton" Content="Зберегти" Padding="12,4" Margin="0,0,8,0" Click="Save_Click" Focusable="False"/>
-            <Button Content="Скасувати" Padding="12,4" Click="Cancel_Click" Focusable="False"/>
+        Topmost="True"
+        Background="{StaticResource AppBackground}"
+        FontFamily="{StaticResource UiFont}">
+    <Border Style="{StaticResource GlassCard}" Margin="14" Padding="18">
+        <StackPanel Width="340">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE765;" Foreground="{StaticResource Accent}"
+                           Margin="0,1,10,0"/>
+                <TextBlock Text="Гаряча клавіша" FontSize="16" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock Text="Натисніть нову комбінацію клавіш (наприклад, Ctrl+Shift+Q)."
+                       TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{StaticResource TextSecondary}"/>
+            <Border Background="White" BorderBrush="{StaticResource Accent}" BorderThickness="1.5" CornerRadius="12"
+                    Padding="10,10" Effect="{StaticResource CardShadow}">
+                <TextBlock x:Name="Combo" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"
+                           Foreground="{StaticResource TextPrimary}"/>
+            </Border>
+            <TextBlock x:Name="Hint" Foreground="{StaticResource TextSecondary}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Text="Потрібна клавіша Ctrl, Alt або Win разом зі звичайною клавішею."/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="ResetButton" Content="За замовчуванням" Style="{StaticResource PillButton}" Margin="0,0,8,0" Click="Reset_Click"/>
+                <Button Content="Скасувати" Style="{StaticResource PillButton}" Margin="0,0,8,0" Click="Cancel_Click"/>
+                <Button x:Name="SaveButton" Content="Зберегти" Style="{StaticResource AccentPillButton}" Click="Save_Click"/>
+            </StackPanel>
         </StackPanel>
-    </StackPanel>
+    </Border>
 </Window>

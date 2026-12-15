@@ -24,23 +24,20 @@ namespace BugShot
         {
             s_current?.Close();
 
-            var check = new Path
+            // Segoe Fluent Icons glyph: CheckMark in the accent colour, or a red Error badge.
+            var check = new TextBlock
             {
-                Data = Geometry.Parse(error ? "M8,3 V9.5 M8,12.6 V13" : "M3,8.5 L6.5,12 L13,4.5"),
-                Stroke = new SolidColorBrush(Color.FromRgb(0xE8, 0x3E, 0x3E)),
-                StrokeThickness = 2.4,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round,
-                Width = 16,
-                Height = 16,
-                Margin = new Thickness(0, 0, 8, 0),
-                VerticalAlignment = VerticalAlignment.Center,
+                Text = error ? "\uE783" : "\uE73E",
+                Style = (Style)Application.Current.FindResource("Glyph"),
+                FontSize = 16,
+                Foreground = (Brush)Application.Current.FindResource(error ? "Danger" : "Accent"),
+                Margin = new Thickness(0, 0, 9, 0),
             };
             var label = new TextBlock
             {
                 Text = text,
-                Foreground = Brushes.White,
+                Foreground = (Brush)Application.Current.FindResource("TextPrimary"),
+                FontFamily = (FontFamily)Application.Current.FindResource("UiFont"),
                 FontSize = 14,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -59,11 +56,16 @@ namespace BugShot
                 ResizeMode = ResizeMode.NoResize,
                 SizeToContent = SizeToContent.WidthAndHeight,
                 Opacity = 0, // hidden until placed, so it never flashes at the default spot
+                // Light glass pill; the margin leaves room for its soft shadow.
                 Content = new Border
                 {
-                    Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x20, 0x20, 0x20)),
-                    CornerRadius = new CornerRadius(18),
+                    Background = new SolidColorBrush(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)),
+                    BorderBrush = (Brush)Application.Current.FindResource("GlassBorder"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(20),
                     Padding = new Thickness(16, 9, 18, 9),
+                    Margin = new Thickness(16),
+                    Effect = (System.Windows.Media.Effects.Effect)Application.Current.FindResource("SoftShadow"),
                     Child = row,
                 },
             };
@@ -107,7 +109,7 @@ namespace BugShot
             int h = (int)Math.Round(window.ActualHeight * dpi.DpiScaleY);
             var wa = screen.WorkingArea;
             int x = wa.Left + (wa.Width - w) / 2;
-            int y = wa.Bottom - h - (int)Math.Round(24 * dpi.DpiScaleY);
+            int y = wa.Bottom - h - (int)Math.Round(8 * dpi.DpiScaleY); // + the 16 px shadow margin = 24 px above the taskbar
             SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
