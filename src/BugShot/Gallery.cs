@@ -154,12 +154,7 @@ namespace BugShot
             return image;
         }
 
-        /// <summary>Moves the file to the Recycle Bin, so a deleted screenshot can be restored.</summary>
-        public static void MoveToRecycleBin(string path)
-        {
-            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
-                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-        }
+        /// <summary>Deletes the file for good, bypassing the Recycle Bin (the owner's choice).</summary>
+        public static void DeletePermanently(string path) => File.Delete(path);
     }
 }

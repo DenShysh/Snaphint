@@ -247,13 +247,13 @@ namespace BugShot
         private void Delete()
         {
             if (_path == null) return;
-            // No confirmation (the owner's choice): the file goes to the Recycle Bin and can be restored from there.
+            // No confirmation and no Recycle Bin (the owner's choice): the file is deleted for good.
 
             int index = Math.Max(CurrentIndex, 0);
             try
             {
-                Gallery.MoveToRecycleBin(_path);
-                CopiedToast.Show("Переміщено в Кошик", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
+                Gallery.DeletePermanently(_path);
+                CopiedToast.Show("Видалено", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
             }
             catch (Exception ex)
             {

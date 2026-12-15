@@ -512,11 +512,11 @@ namespace BugShot
 
         private void Delete(GalleryItem item)
         {
-            // No confirmation (the owner's choice): the file goes to the Recycle Bin and can be restored from there.
+            // No confirmation and no Recycle Bin (the owner's choice): the file is deleted for good.
             try
             {
-                Gallery.MoveToRecycleBin(item.Path);
-                CopiedToast.Show("Переміщено в Кошик", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
+                Gallery.DeletePermanently(item.Path);
+                CopiedToast.Show("Видалено", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
             }
             catch (Exception ex)
             {

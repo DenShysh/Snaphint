@@ -14,7 +14,7 @@
     <AssemblyName>BugShot</AssemblyName>
     <RootNamespace>BugShot</RootNamespace>
     <!-- The one place to change the version: the installer reads it from BugShot.exe. -->
-    <Version>1.4.4</Version>
+    <Version>1.4.5</Version>
     <!-- Keep the version plain (no "+commit hash"), so the installer file name stays BugShot-Setup-1.1.0.exe. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets\BugShot.ico</ApplicationIcon>
