@@ -25,7 +25,7 @@ namespace BugShot
     public partial class EditorWindow : Window
     {
         // Remembered for the whole session, so the next screenshot starts with the same choice.
-        private static EditorTool s_tool = EditorTool.Arrow;
+        private static EditorTool s_tool = EditorTool.Rectangle;
 
         /// <summary>One colour and line width for every mark.</summary>
         private static readonly Color MarkColor = Color.FromRgb(0xE8, 0x3E, 0x3E);
