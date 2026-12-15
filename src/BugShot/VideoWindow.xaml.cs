@@ -38,6 +38,13 @@ namespace BugShot
 
             PlaceOnScreen();
             _clock.Tick += (_, _) => UpdateInfo();
+            _settle.Tick += (_, _) =>
+            {
+                _settle.Stop();
+                // Pause() followed at once by a seek can be lost too, so repeat both.
+                if (_paused) Player.Pause();
+                Player.Position = TimeSpan.FromSeconds(_settleTarget);
+            };
             _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
             PreviewKeyDown += OnKey;
             Loaded += (_, _) =>
@@ -49,6 +56,7 @@ namespace BugShot
             Closed += (_, _) =>
             {
                 _clock.Stop();
+                _settle.Stop();
                 Player.Close(); // releases the file, so it can be deleted or moved
             };
         }
@@ -131,9 +139,9 @@ namespace BugShot
         private bool _scrubbing;
 
         /// <summary>
-        /// Click on the timeline to jump there; press and drag to scrub. Playback is never paused for this:
-        /// MediaElement drops a seek made right after Pause()/Play(), while seeks during steady playback
-        /// (or a steady pause) land exactly.
+        /// Click on the timeline or drag along it: the video pauses and shows that moment; Play (or Space)
+        /// goes on from there. MediaElement may drop a seek made right after Pause(), so every seek is
+        /// applied once more when the requests stop (see SeekTo).
         /// </summary>
         private void Seek_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
@@ -141,6 +149,7 @@ namespace BugShot
             if (!Player.NaturalDuration.HasTimeSpan) return;
             _scrubbing = true;
             _lastScrub = -1;
+            if (!_paused) TogglePause();
             Seek.CaptureMouse();
             ScrubTo(e);
         }
@@ -189,10 +198,17 @@ namespace BugShot
             SeekTo(Compat.Clamp(Player.Position.TotalSeconds + seconds, 0, Seek.Maximum));
         }
 
+        private readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromMilliseconds(120) };
+        private double _settleTarget;
+
         private void SeekTo(double seconds)
         {
             Seek.Value = seconds;
             Player.Position = TimeSpan.FromSeconds(seconds);
+            // Apply it again once the requests stop: a seek issued while the player is still pausing gets lost.
+            _settleTarget = seconds;
+            _settle.Stop();
+            _settle.Start();
             PositionText.Text = FormatTime(TimeSpan.FromSeconds(seconds));
         }
 
