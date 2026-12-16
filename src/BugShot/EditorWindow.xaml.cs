@@ -27,8 +27,13 @@ namespace BugShot
         // Remembered for the whole session, so the next screenshot starts with the same choice.
         private static EditorTool s_tool = EditorTool.Rectangle;
 
-        /// <summary>One colour and line width for every mark.</summary>
-        private static readonly Color MarkColor = Color.FromRgb(0xE8, 0x3E, 0x3E);
+        // Tool options, also remembered for the session.
+        private static Color s_color = Color.FromRgb(0xE8, 0x3E, 0x3E); // rectangle and arrow
+        private static bool s_blurBrush;                                  // false = rectangle, true = round brush
+        private static double s_textSize = AnnotationRenderer.BubbleFontSize;
+
+        private const double BrushDiameter = 24;  // image pixels
+        private const double BrushStep = 2;       // a new stroke point once the mouse moved this far
         private const double RectThickness = 3;
         private const double MinArrowLength = 6;
 
@@ -56,6 +61,7 @@ namespace BugShot
         private const double PaletteTop = 50;      // card top below the editor top
         private const double PaletteCardWidth = 52;
         private Point? _dragStart;
+        private List<Point>? _stroke;  // blur brush stroke being painted
 
         /// <param name="galleryMode">True when opened from the gallery: shows the navigation.
         /// False for a fresh capture: only Copy / Save as / Delete.</param>
@@ -478,7 +484,80 @@ namespace BugShot
 
         private void RestoreChoices()
         {
+            // Options first: checking a swatch/option runs its handler, which writes the same value back.
+            var color = s_color;
+            foreach (RadioButton swatch in ColorOptions.Children)
+                if (swatch.Tag is string tag && (Color)ColorConverter.ConvertFromString(tag) == color) swatch.IsChecked = true;
+            if (!HasCheckedSwatch()) ColorRed.IsChecked = true;
+
+            (s_blurBrush ? BlurBrushOption : BlurRectOption).IsChecked = true;
+            (s_textSize <= 12 ? TextSmall : s_textSize >= 22 ? TextLarge : TextMedium).IsChecked = true;
+
             SelectTool(s_tool);
+            UpdateOptions();
+        }
+
+        private bool HasCheckedSwatch()
+        {
+            foreach (RadioButton swatch in ColorOptions.Children)
+                if (swatch.IsChecked == true) return true;
+            return false;
+        }
+
+        /// <summary>Shows the options of the selected tool under the tools.</summary>
+        private void UpdateOptions()
+        {
+            if (OptionsPanel == null) return;
+            ColorOptions.Visibility = s_tool is EditorTool.Rectangle or EditorTool.Arrow ? Visibility.Visible : Visibility.Collapsed;
+            BlurOptions.Visibility = s_tool == EditorTool.Blur ? Visibility.Visible : Visibility.Collapsed;
+            TextOptions.Visibility = s_tool == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
+            UpdateBrushCursor(null);
+        }
+
+        private void Color_Checked(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton { Tag: string tag })
+                s_color = (Color)ColorConverter.ConvertFromString(tag);
+        }
+
+        private void BlurMode_Checked(object sender, RoutedEventArgs e)
+        {
+            s_blurBrush = sender == BlurBrushOption;
+            UpdateBrushCursor(null);
+        }
+
+        private void TextSize_Checked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not RadioButton { Tag: string tag }) return;
+            s_textSize = double.Parse(tag, System.Globalization.CultureInfo.InvariantCulture);
+
+            // While typing, the bubble being typed into takes the new size right away.
+            if (_editIndex >= 0 && _items[_editIndex] is TextAnnotation b && b.FontSize != s_textSize)
+            {
+                b = b with { FontSize = s_textSize };
+                _items[_editIndex] = b;
+                ApplyEditorFont(b);
+                Layer.Editing = b;
+                Layer.InvalidateVisual();
+            }
+        }
+
+        private bool BrushActive => s_tool == EditorTool.Blur && s_blurBrush;
+
+        /// <summary>Shows the brush outline at <paramref name="p"/> (image pixels), or hides it.</summary>
+        private void UpdateBrushCursor(Point? p)
+        {
+            if (Layer == null) return;
+            var next = BrushActive ? p : null;
+            if (Layer.BrushCursor == next) return;
+            Layer.BrushCursor = next;
+            Layer.BrushDiameter = BrushDiameter;
+            Layer.InvalidateVisual();
+        }
+
+        private void Layer_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (_stroke == null) UpdateBrushCursor(null);
         }
 
         private void SelectTool(EditorTool tool)
@@ -498,6 +577,7 @@ namespace BugShot
             else if (sender == BlurTool) s_tool = EditorTool.Blur;
             else if (sender == TextTool) s_tool = EditorTool.Text;
             else s_tool = EditorTool.Arrow;
+            UpdateOptions();
         }
 
         private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
@@ -590,14 +670,31 @@ namespace BugShot
                 _moveBefore = new List<Annotation>(_items);
                 _moved = false;
             }
+            else if (BrushActive)
+            {
+                // Round blur brush: the stroke grows while the button is held.
+                _stroke = new List<Point> { p };
+                Layer.Preview = new BlurBrushAnnotation(_stroke.ToArray(), BrushDiameter);
+                Layer.InvalidateVisual();
+            }
             _dragStart = p;
             Layer.CaptureMouse();
         }
 
         private void Layer_MouseMove(object sender, MouseEventArgs e)
         {
+            if (BrushActive) UpdateBrushCursor(ClampToImage(e.GetPosition(Layer)));
             if (_dragStart is not { } start) return;
             var end = ClampToImage(e.GetPosition(Layer));
+
+            if (_stroke != null)
+            {
+                if ((end - _stroke[_stroke.Count - 1]).Length < BrushStep) return;
+                _stroke.Add(end);
+                Layer.Preview = new BlurBrushAnnotation(_stroke.ToArray(), BrushDiameter);
+                Layer.InvalidateVisual();
+                return;
+            }
 
             if (_moveIndex >= 0)
             {
@@ -620,7 +717,19 @@ namespace BugShot
             bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
             _dragStart = null;
             Layer.Preview = null;
+            var stroke = _stroke;
+            _stroke = null;
             Layer.ReleaseMouseCapture();
+
+            if (stroke != null)
+            {
+                if ((end - stroke[stroke.Count - 1]).Length > 0) stroke.Add(end);
+                var before = new List<Annotation>(_items);
+                _items.Add(new BlurBrushAnnotation(stroke.ToArray(), BrushDiameter));
+                CommitChange(before);
+                Layer.InvalidateVisual();
+                return;
+            }
 
             if (_moveIndex >= 0)
             {
@@ -662,6 +771,7 @@ namespace BugShot
             }
             _moveIndex = -1;
             _moveBefore = null;
+            _stroke = null;
             if (_dragStart == null && Layer.Preview == null) return;
             _dragStart = null;
             Layer.Preview = null;
@@ -672,7 +782,7 @@ namespace BugShot
         /// <summary>Makes the shape for a drag, or null when the drag is too small.</summary>
         private Annotation? BuildShape(Point start, Point end, bool shift)
         {
-            var color = MarkColor;
+            var color = s_color;
             switch (s_tool)
             {
                 case EditorTool.Arrow:
@@ -692,7 +802,7 @@ namespace BugShot
                 {
                     // Preview while dragging: an empty bubble at the release point, tail at the press point.
                     if ((end - start).Length < ClickSlop) return null;
-                    return new TextAnnotation(start, end, "");
+                    return new TextAnnotation(start, end, "", s_textSize);
                 }
                 default:
                 {
@@ -743,7 +853,7 @@ namespace BugShot
             Point position;
             if ((release - tip).Length < ClickSlop)
             {
-                double height = AnnotationRenderer.BubbleRect(new TextAnnotation(tip, tip, "")).Height;
+                double height = AnnotationRenderer.BubbleRect(new TextAnnotation(tip, tip, "", s_textSize)).Height;
                 position = new Point(tip.X + 40, tip.Y - 40 - height);
                 if (position.Y < 0) position.Y = tip.Y + 40; // no room above: below the click instead
             }
@@ -752,7 +862,7 @@ namespace BugShot
                 position = release;
             }
             var before = new List<Annotation>(_items);
-            _items.Add(new TextAnnotation(tip, position, ""));
+            _items.Add(new TextAnnotation(tip, position, "", s_textSize));
             BeginEditBubble(_items.Count - 1, isNew: true, before);
         }
 
@@ -766,7 +876,7 @@ namespace BugShot
             BubbleEditor.TextChanged -= BubbleEditor_TextChanged;
             BubbleEditor.Text = b.Text.Replace("\n", "\r\n");
             BubbleEditor.TextChanged += BubbleEditor_TextChanged;
-            BubbleEditor.MaxWidth = AnnotationRenderer.BubbleMaxTextWidth + 4;
+            ApplyEditorFont(b);
             PlaceEditor(b);
             BubbleEditor.Visibility = Visibility.Visible;
             BubbleEditor.CaretIndex = BubbleEditor.Text.Length;
@@ -775,6 +885,12 @@ namespace BugShot
             Layer.InvalidateVisual();
             Dispatcher.BeginInvoke(new Action(() => { BubbleEditor.Focus(); Keyboard.Focus(BubbleEditor); }),
                 DispatcherPriority.Input);
+        }
+
+        private void ApplyEditorFont(TextAnnotation b)
+        {
+            BubbleEditor.FontSize = b.FontSize;
+            BubbleEditor.MaxWidth = AnnotationRenderer.BubbleMaxTextWidth(b.FontSize) + 4;
         }
 
         private void PlaceEditor(TextAnnotation b)

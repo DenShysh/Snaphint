@@ -28,7 +28,8 @@
                             MouseLeftButtonDown="Layer_MouseLeftButtonDown"
                             MouseMove="Layer_MouseMove"
                             MouseLeftButtonUp="Layer_MouseLeftButtonUp"
-                            LostMouseCapture="Layer_LostMouseCapture"/>
+                            LostMouseCapture="Layer_LostMouseCapture"
+                            MouseLeave="Layer_MouseLeave"/>
                     <!-- Inline editor for a text bubble; image-pixel coordinates like everything in Surface -->
                     <Canvas x:Name="EditCanvas" IsHitTestVisible="True" Background="{x:Null}">
                         <TextBox x:Name="BubbleEditor" Visibility="Collapsed" AcceptsReturn="True" TextWrapping="Wrap"
@@ -62,6 +63,55 @@
                                  ToolTip="Текст (T)" Checked="Tool_Checked">
                         <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;"/>
                     </RadioButton>
+
+                    <!-- Options of the selected tool; only the matching group is shown. -->
+                    <StackPanel x:Name="OptionsPanel">
+                        <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
+
+                        <!-- Rectangle / arrow colour -->
+                        <UniformGrid x:Name="ColorOptions" Columns="2" Width="42" HorizontalAlignment="Center">
+                            <RadioButton x:Name="ColorRed" GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FFE83E3E" Tag="#FFE83E3E" ToolTip="Червоний" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FFFFB800" Tag="#FFFFB800" ToolTip="Жовтий" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF22A35A" Tag="#FF22A35A" ToolTip="Зелений" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF0A84FF" Tag="#FF0A84FF" ToolTip="Синій" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF8E44EC" Tag="#FF8E44EC" ToolTip="Фіолетовий" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF1F1F1F" Tag="#FF1F1F1F" ToolTip="Чорний" Checked="Color_Checked"/>
+                        </UniformGrid>
+
+                        <!-- Blur shape -->
+                        <StackPanel x:Name="BlurOptions">
+                            <RadioButton x:Name="BlurRectOption" GroupName="BlurMode" Style="{StaticResource OptionToggle}"
+                                         ToolTip="Розмиття прямокутником" Checked="BlurMode_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE739;"/>
+                            </RadioButton>
+                            <RadioButton x:Name="BlurBrushOption" GroupName="BlurMode" Style="{StaticResource OptionToggle}"
+                                         ToolTip="Розмиття пензлем: затисніть і малюйте" Checked="BlurMode_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE771;"/>
+                            </RadioButton>
+                        </StackPanel>
+
+                        <!-- Text size -->
+                        <StackPanel x:Name="TextOptions">
+                            <RadioButton x:Name="TextSmall" GroupName="TextSize" Style="{StaticResource OptionToggle}"
+                                         Tag="12" ToolTip="Малий текст" Checked="TextSize_Checked">
+                                <TextBlock Text="A" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </RadioButton>
+                            <RadioButton x:Name="TextMedium" GroupName="TextSize" Style="{StaticResource OptionToggle}"
+                                         Tag="16" ToolTip="Середній текст" Checked="TextSize_Checked">
+                                <TextBlock Text="A" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </RadioButton>
+                            <RadioButton x:Name="TextLarge" GroupName="TextSize" Style="{StaticResource OptionToggle}"
+                                         Tag="22" ToolTip="Великий текст" Checked="TextSize_Checked">
+                                <TextBlock Text="A" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </RadioButton>
+                        </StackPanel>
+                    </StackPanel>
 
                     <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
 
