@@ -14,6 +14,10 @@ namespace BugShot
 
     public sealed record RectAnnotation(Rect Bounds, Color Color, double Thickness) : Annotation;
 
+    public sealed record EllipseAnnotation(Rect Bounds, Color Color, double Thickness) : Annotation;
+
+    public sealed record LineAnnotation(Point From, Point To, Color Color, double Thickness) : Annotation;
+
     public sealed record BlurAnnotation(Int32Rect Area) : Annotation;
 
     /// <summary>Blur painted with a round brush: every point of the stroke, and the brush diameter.</summary>
@@ -91,6 +95,8 @@ namespace BugShot
                 {
                     case ArrowAnnotation arrow: DrawArrow(dc, arrow); break;
                     case RectAnnotation rect: DrawRect(dc, rect); break;
+                    case EllipseAnnotation ellipse: DrawEllipse(dc, ellipse); break;
+                    case LineAnnotation line: DrawLine(dc, line); break;
                 }
             }
 
@@ -251,6 +257,25 @@ namespace BugShot
             };
             pen.Freeze();
             dc.DrawRectangle(null, pen, r.Bounds);
+        }
+
+        public static void DrawEllipse(DrawingContext dc, EllipseAnnotation e)
+        {
+            var pen = new Pen(Frozen(new SolidColorBrush(e.Color)), e.Thickness);
+            pen.Freeze();
+            var r = e.Bounds;
+            dc.DrawEllipse(null, pen, new Point(r.X + r.Width / 2, r.Y + r.Height / 2), r.Width / 2, r.Height / 2);
+        }
+
+        public static void DrawLine(DrawingContext dc, LineAnnotation l)
+        {
+            var pen = new Pen(Frozen(new SolidColorBrush(l.Color)), l.Thickness)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            };
+            pen.Freeze();
+            dc.DrawLine(pen, l.From, l.To);
         }
 
         private void DrawBlur(DrawingContext dc, BlurAnnotation b)

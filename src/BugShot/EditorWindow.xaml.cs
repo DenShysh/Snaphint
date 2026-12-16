@@ -30,6 +30,9 @@ namespace BugShot
         // Tool options, also remembered for the session.
         private static Color s_color = Color.FromRgb(0xE8, 0x3E, 0x3E); // rectangle and arrow
         private static bool s_blurBrush;                                  // false = rectangle, true = round brush
+        private static bool s_oval;                                       // rectangle tool draws ovals
+        private static bool s_line;                                       // arrow tool draws plain lines
+        private const double LineThickness = 4;
         private static double s_textSize = AnnotationRenderer.BubbleFontSize;
 
         private const double BrushDiameter = 24;  // image pixels
@@ -436,7 +439,7 @@ namespace BugShot
             // Positions inside the palette window (its content sits at its left; the window can be wider
             // than the content because of Windows' minimum window width). Both cards have a shadow margin
             // and sit OptionsGap apart.
-            double cardW = PaletteCard.ActualWidth, optW = OptionsCard.ActualWidth;
+            double cardW = PaletteCard.ActualWidth, optW = SideColumn.ActualWidth;
             double outerW = PaletteShadow + optW + OptionsGap + cardW;      // left edge of the first card to right edge of the second
             var work = Forms.Screen.FromHandle(editor).WorkingArea;
 
@@ -464,11 +467,11 @@ namespace BugShot
         private void SetOptionsSide(bool left)
         {
             int optionsCol = left ? 0 : 1;
-            if (Grid.GetColumn(OptionsCard) == optionsCol) return;
-            Grid.SetColumn(OptionsCard, optionsCol);
+            if (Grid.GetColumn(SideColumn) == optionsCol) return;
+            Grid.SetColumn(SideColumn, optionsCol);
             Grid.SetColumn(PaletteCard, 1 - optionsCol);
             double m = PaletteShadow, overlap = OptionsGap - PaletteShadow; // negative margin pulls the cards together
-            OptionsCard.Margin = left ? new Thickness(m, m, overlap, m) : new Thickness(overlap, m, m, m);
+            SideColumn.Margin = left ? new Thickness(m, m, overlap, m) : new Thickness(overlap, m, m, m);
         }
 
         private void Viewport_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFit();
@@ -513,7 +516,12 @@ namespace BugShot
             foreach (RadioButton swatch in ColorOptions.Children)
                 if (swatch.Tag is string tag && (Color)ColorConverter.ConvertFromString(tag) == color) swatch.IsChecked = true;
             if (!HasCheckedSwatch()) ColorRed.IsChecked = true;
+            foreach (RadioButton swatch in ColorOptions.Children)
+                swatch.Click += (_, _) => ShowColorCard(false); // also when the chosen colour is clicked again
+            ColorDot.Fill = new SolidColorBrush(s_color);
 
+            (s_oval ? OvalShapeOption : RectShapeOption).IsChecked = true;
+            (s_line ? LineShapeOption : ArrowShapeOption).IsChecked = true;
             (s_blurBrush ? BlurBrushOption : BlurRectOption).IsChecked = true;
             (s_textSize <= 12 ? TextSmall : s_textSize >= 22 ? TextLarge : TextMedium).IsChecked = true;
 
@@ -528,21 +536,48 @@ namespace BugShot
             return false;
         }
 
-        /// <summary>Shows the options of the selected tool under the tools.</summary>
+        /// <summary>Shows the options of the selected tool in the side column.</summary>
         private void UpdateOptions()
         {
             if (OptionsPanel == null) return;
-            ColorOptions.Visibility = s_tool is EditorTool.Rectangle or EditorTool.Arrow ? Visibility.Visible : Visibility.Collapsed;
+            RectOptions.Visibility = s_tool == EditorTool.Rectangle ? Visibility.Visible : Visibility.Collapsed;
+            ArrowOptions.Visibility = s_tool == EditorTool.Arrow ? Visibility.Visible : Visibility.Collapsed;
             BlurOptions.Visibility = s_tool == EditorTool.Blur ? Visibility.Visible : Visibility.Collapsed;
             TextOptions.Visibility = s_tool == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
             UpdateBrushCursor(null);
+            if (ColorCard.Visibility == Visibility.Visible) PlaceColorCard();
         }
 
+        // The colour applies to rectangles, ovals, arrows and lines; blur and text ignore it.
         private void Color_Checked(object sender, RoutedEventArgs e)
         {
-            if (sender is RadioButton { Tag: string tag })
-                s_color = (Color)ColorConverter.ConvertFromString(tag);
+            if (sender is not RadioButton { Tag: string tag }) return;
+            s_color = (Color)ColorConverter.ConvertFromString(tag);
+            ColorDot.Fill = new SolidColorBrush(s_color);
         }
+
+        private void ColorButton_Click(object sender, RoutedEventArgs e) =>
+            ShowColorCard(ColorCard.Visibility != Visibility.Visible);
+
+        private void ShowColorCard(bool show)
+        {
+            ColorCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show) PlaceColorCard();
+        }
+
+        /// <summary>Puts the colour card level with the colour button, below the tool options.</summary>
+        private void PlaceColorCard()
+        {
+            PaletteRoot.UpdateLayout();
+            double buttonMid = ColorButton.TranslatePoint(new Point(0, ColorButton.ActualHeight / 2), PaletteCard).Y;
+            double top = buttonMid - ColorCard.ActualHeight / 2;
+            top = Math.Max(top, OptionsCard.ActualHeight + OptionsGap); // never over the options
+            ColorCard.Margin = new Thickness(0, Math.Max(0, top), 0, 0);
+        }
+
+        private void RectShape_Checked(object sender, RoutedEventArgs e) => s_oval = sender == OvalShapeOption;
+
+        private void ArrowShape_Checked(object sender, RoutedEventArgs e) => s_line = sender == LineShapeOption;
 
         private void BlurMode_Checked(object sender, RoutedEventArgs e)
         {
@@ -813,14 +848,14 @@ namespace BugShot
                 {
                     if (shift) end = SnapAngle(start, end);
                     if ((end - start).Length < MinArrowLength) return null;
-                    return new ArrowAnnotation(start, end, color, 0);
+                    return s_line ? new LineAnnotation(start, end, color, LineThickness) : new ArrowAnnotation(start, end, color, 0);
                 }
                 case EditorTool.Rectangle:
                 {
                     if (shift) end = ClampToImage(MakeSquare(start, end));
                     var rect = new Rect(start, end);
                     if (rect.Width < MinDrag || rect.Height < MinDrag) return null;
-                    return new RectAnnotation(rect, color, RectThickness);
+                    return s_oval ? new EllipseAnnotation(rect, color, RectThickness) : new RectAnnotation(rect, color, RectThickness);
                 }
                 case EditorTool.Text:
                 {

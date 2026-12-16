@@ -72,6 +72,17 @@
 
                         <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
 
+                        <!-- Mark colour: opens the colour card beside the palette. -->
+                        <Button x:Name="ColorButton" Style="{StaticResource IconButton}" Width="40" Height="34" Margin="0"
+                                ToolTip="Колір" Click="ColorButton_Click">
+                            <Grid Width="20" Height="20">
+                                <Ellipse x:Name="ColorDotRing" Stroke="#33000000" StrokeThickness="1.5"/>
+                                <Ellipse x:Name="ColorDot" Margin="3" Fill="#FFE83E3E"/>
+                            </Grid>
+                        </Button>
+
+                        <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
+
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Width="20" Height="32" Margin="0"
                                     ToolTip="Скасувати (Ctrl+Z)" Click="Undo_Click">
@@ -85,26 +96,38 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Side column on the outer side of the palette: the selected tool's options at the top,
+                     and the colour card level with the colour button while it is open. -->
+                <Grid x:Name="SideColumn" Grid.Column="0" VerticalAlignment="Top" Margin="12,12,-6,12">
                 <!-- Options of the selected tool; only the matching group is shown. -->
-                <Border x:Name="OptionsCard" Grid.Column="0" VerticalAlignment="Top" Margin="12,12,-6,12"
+                <Border x:Name="OptionsCard" VerticalAlignment="Top"
                         Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
                     <StackPanel x:Name="OptionsPanel">
+                        <!-- Rectangle or oval -->
+                        <StackPanel x:Name="RectOptions">
+                            <RadioButton x:Name="RectShapeOption" GroupName="RectShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="Прямокутник" Checked="RectShape_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE739;"/>
+                            </RadioButton>
+                            <RadioButton x:Name="OvalShapeOption" GroupName="RectShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="Овал" Checked="RectShape_Checked">
+                                <Ellipse Width="17" Height="13" StrokeThickness="1.4"
+                                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </RadioButton>
+                        </StackPanel>
 
-                        <!-- Rectangle / arrow colour -->
-                        <UniformGrid x:Name="ColorOptions" Columns="2" Width="42" HorizontalAlignment="Center">
-                            <RadioButton x:Name="ColorRed" GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
-                                         Background="#FFE83E3E" Tag="#FFE83E3E" ToolTip="Червоний" Checked="Color_Checked"/>
-                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
-                                         Background="#FFFFB800" Tag="#FFFFB800" ToolTip="Жовтий" Checked="Color_Checked"/>
-                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
-                                         Background="#FF22A35A" Tag="#FF22A35A" ToolTip="Зелений" Checked="Color_Checked"/>
-                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
-                                         Background="#FF0A84FF" Tag="#FF0A84FF" ToolTip="Синій" Checked="Color_Checked"/>
-                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
-                                         Background="#FF8E44EC" Tag="#FF8E44EC" ToolTip="Фіолетовий" Checked="Color_Checked"/>
-                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
-                                         Background="#FF1F1F1F" Tag="#FF1F1F1F" ToolTip="Чорний" Checked="Color_Checked"/>
-                        </UniformGrid>
+                        <!-- Arrow or plain line -->
+                        <StackPanel x:Name="ArrowOptions">
+                            <RadioButton x:Name="ArrowShapeOption" GroupName="ArrowShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="Стрілка" Checked="ArrowShape_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE8AD;"/>
+                            </RadioButton>
+                            <RadioButton x:Name="LineShapeOption" GroupName="ArrowShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="Лінія" Checked="ArrowShape_Checked">
+                                <Line X1="1" Y1="14" X2="14" Y2="1" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </RadioButton>
+                        </StackPanel>
 
                         <!-- Blur shape -->
                         <StackPanel x:Name="BlurOptions">
@@ -135,6 +158,26 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+
+                <!-- Colour card: opened by the colour button, placed level with it in code. -->
+                <Border x:Name="ColorCard" VerticalAlignment="Top" Visibility="Collapsed"
+                        Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
+                        <UniformGrid x:Name="ColorOptions" Columns="2" Width="42" HorizontalAlignment="Center">
+                            <RadioButton x:Name="ColorRed" GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FFE83E3E" Tag="#FFE83E3E" ToolTip="Червоний" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FFFFB800" Tag="#FFFFB800" ToolTip="Жовтий" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF22A35A" Tag="#FF22A35A" ToolTip="Зелений" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF0A84FF" Tag="#FF0A84FF" ToolTip="Синій" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF8E44EC" Tag="#FF8E44EC" ToolTip="Фіолетовий" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF1F1F1F" Tag="#FF1F1F1F" ToolTip="Чорний" Checked="Color_Checked"/>
+                        </UniformGrid>
+                </Border>
+                </Grid>
             </Grid>
 
             <!-- Toast -->
