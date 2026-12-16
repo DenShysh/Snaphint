@@ -25,6 +25,7 @@ namespace BugShot
         private readonly Window _frame;
         private readonly Window _panel;
         private readonly TextBlock _time;
+        private static string Saving => Loc.S("Зберігаю…", "Saving…");
         private readonly Ellipse _dot;
         private readonly TextBlock _countdownText;
         private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(100) };
@@ -85,7 +86,7 @@ namespace BugShot
                     {
                         // Segoe Fluent Icons "Stop" glyph, red as the recording dot.
                         new TextBlock { Text = "\uE71A", Style = (Style)res.FindResource("Glyph"), FontSize = 12, Foreground = (Brush)res.FindResource("Danger"), Margin = new Thickness(0, 1, 7, 0) },
-                        new TextBlock { Text = "Стоп", FontSize = 13, FontFamily = (FontFamily)res.FindResource("UiFont"), VerticalAlignment = VerticalAlignment.Center },
+                        new TextBlock { Text = Loc.S("Стоп", "Stop"), FontSize = 13, FontFamily = (FontFamily)res.FindResource("UiFont"), VerticalAlignment = VerticalAlignment.Center },
                     },
                 },
                 Style = (Style)res.FindResource("PillButton"),
@@ -130,7 +131,7 @@ namespace BugShot
                 Finish(null, null);
                 return;
             }
-            _time.Text = "Зберігаю…";
+            _time.Text = Saving;
             _recorder.Stop();
         }
 
@@ -162,7 +163,7 @@ namespace BugShot
                 _time.Text = $"0:00 / 0:{(int)_maxLength.TotalSeconds:00}";
                 return;
             }
-            if (_time.Text == "Зберігаю…") return;
+            if (_time.Text == Saving) return;
             var elapsed = _recorder.Elapsed;
             if (elapsed > _maxLength) elapsed = _maxLength;
             _time.Text = $"0:{(int)elapsed.TotalSeconds:00} / 0:{(int)_maxLength.TotalSeconds:00}";

@@ -38,7 +38,7 @@ namespace BugShot
         public bool IsVideo { get; }
 
         /// <summary>Middle hover action: edit a screenshot, play a video.</summary>
-        public string MainActionText => IsVideo ? "Відтворити" : "Редагувати";
+        public string MainActionText => IsVideo ? Loc.S("Відтворити", "Play") : Loc.S("Редагувати", "Edit");
         /// <summary>Segoe Fluent Icons glyph: Play or Edit.</summary>
         public string MainActionGlyph => IsVideo ? "\uE768" : "\uE70F";
 
@@ -280,15 +280,15 @@ namespace BugShot
                 foreach (var item in filtered) _shown.Add(item);
             }
 
-            CountText.Text = $"Знімків: {_shown.Count}";
+            CountText.Text = Loc.S($"Знімків: {_shown.Count}", $"Screenshots: {_shown.Count}");
             if (_all.Count == 0)
             {
-                EmptyText.Text = $"Тут з'являться ваші знімки. Натисніть {_hotkeyText}";
+                EmptyText.Text = Loc.S($"Тут з'являться ваші знімки. Натисніть {_hotkeyText}", $"Your screenshots will appear here. Press {_hotkeyText}");
                 EmptyText.Visibility = Visibility.Visible;
             }
             else if (_shown.Count == 0)
             {
-                EmptyText.Text = "Нічого не знайдено";
+                EmptyText.Text = Loc.S("Нічого не знайдено", "Nothing found");
                 EmptyText.Visibility = Visibility.Visible;
             }
             else
@@ -399,7 +399,7 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося відкрити відео:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося відкрити відео:\n", "Couldn't open the video:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -428,7 +428,7 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося відкрити провідник:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося відкрити провідник:\n", "Couldn't open File Explorer:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -475,12 +475,12 @@ namespace BugShot
                     {
                         _copying = false;
                         Close();
-                        CopiedToast.Show("Відео скопійовано: вставте його через Ctrl+V", screen);
+                        CopiedToast.Show(Loc.S("Відео скопійовано: вставте його через Ctrl+V", "Video copied: paste it with Ctrl+V"), screen);
                     },
                     failed: () =>
                     {
                         _copying = false;
-                        CopiedToast.Show("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", screen, error: true);
+                        CopiedToast.Show(Loc.S("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", "The clipboard is busy in another app. Try again."), screen, error: true);
                     });
                 return;
             }
@@ -491,7 +491,7 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                CopiedToast.Show("Не вдалося відкрити знімок: " + ex.Message, screen, error: true);
+                CopiedToast.Show(Loc.S("Не вдалося відкрити знімок: ", "Couldn't open the screenshot: ") + ex.Message, screen, error: true);
                 return;
             }
             _copying = true;
@@ -501,12 +501,12 @@ namespace BugShot
                     // Copied: close the gallery, like the editor does, and confirm briefly.
                     _copying = false;
                     Close();
-                    CopiedToast.Show("Знімок скопійовано", screen);
+                    CopiedToast.Show(Loc.S("Знімок скопійовано", "Screenshot copied"), screen);
                 },
                 failed: () =>
                 {
                     _copying = false;
-                    CopiedToast.Show("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", screen, error: true);
+                    CopiedToast.Show(Loc.S("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", "The clipboard is busy in another app. Try again."), screen, error: true);
                 });
         }
 
@@ -516,11 +516,11 @@ namespace BugShot
             try
             {
                 Gallery.DeletePermanently(item.Path);
-                CopiedToast.Show("Видалено", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
+                CopiedToast.Show(Loc.S("Видалено", "Deleted"), Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося видалити:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося видалити:\n", "Couldn't delete:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             Reload();
@@ -544,7 +544,7 @@ namespace BugShot
         {
             // Arrow down = newest first (default), up = oldest first.
             SortArrow.Text = _gallery.OldestFirst ? "\uE74A" : "\uE74B";
-            SortArrow.ToolTip = _gallery.OldestFirst ? "Спочатку старіші" : "Спочатку новіші";
+            SortArrow.ToolTip = _gallery.OldestFirst ? Loc.S("Спочатку старіші", "Oldest first") : Loc.S("Спочатку новіші", "Newest first");
         }
 
         /// <summary>The magnifier turns into × while the field has text and is hovered.</summary>

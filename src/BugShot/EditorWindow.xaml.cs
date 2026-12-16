@@ -125,7 +125,7 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося відкрити знімок:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося відкрити знімок:\n", "Couldn't open the screenshot:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -170,7 +170,7 @@ namespace BugShot
         {
             NavPanel.Visibility = _galleryMode ? Visibility.Visible : Visibility.Collapsed;
             int index = CurrentIndex;
-            Position.Text = index >= 0 ? $"{index + 1} з {_files.Count}" : $"– з {_files.Count}";
+            Position.Text = index >= 0 ? Loc.S($"{index + 1} з {_files.Count}", $"{index + 1} of {_files.Count}") : Loc.S($"– з {_files.Count}", $"– of {_files.Count}");
             PrevButton.IsEnabled = index > 0;
             NextButton.IsEnabled = index >= 0 && index < _files.Count - 1;
             FileLabel.Text = _path == null ? "" : System.IO.Path.GetFileName(_path);
@@ -190,7 +190,7 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося зберегти зміни:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося зберегти зміни:\n", "Couldn't save changes:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
@@ -220,12 +220,12 @@ namespace BugShot
                     bool fromGallery = _galleryMode;
                     Close();
                     Copied?.Invoke(fromGallery);
-                    CopiedToast.Show("Знімок скопійовано", screen);
+                    CopiedToast.Show(Loc.S("Знімок скопійовано", "Screenshot copied"), screen);
                 },
                 failed: () =>
                 {
                     _copying = false;
-                    CopiedToast.Show("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", screen, error: true);
+                    CopiedToast.Show(Loc.S("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", "The clipboard is busy in another app. Try again."), screen, error: true);
                 });
         }
 
@@ -234,8 +234,8 @@ namespace BugShot
             if (_renderer == null || _path == null) return;
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Зберегти знімок",
-                Filter = "Зображення PNG (*.png)|*.png",
+                Title = Loc.S("Зберегти знімок", "Save screenshot"),
+                Filter = Loc.S("Зображення PNG (*.png)|*.png", "PNG image (*.png)|*.png"),
                 DefaultExt = ".png",
                 FileName = System.IO.Path.GetFileName(_path),
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
@@ -244,11 +244,11 @@ namespace BugShot
             try
             {
                 Gallery.SavePng(Render(), dialog.FileName);
-                ShowToast("Збережено");
+                ShowToast(Loc.S("Збережено", "Saved"));
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося зберегти:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося зберегти:\n", "Couldn't save:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -262,11 +262,11 @@ namespace BugShot
             try
             {
                 Gallery.DeletePermanently(_path);
-                CopiedToast.Show("Видалено", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
+                CopiedToast.Show(Loc.S("Видалено", "Deleted"), Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося видалити:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося видалити:\n", "Couldn't delete:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }

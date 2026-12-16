@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:BugShot"
-        Title="BugShot · Галерея"
+        Title="{local:Tr 'BugShot · Галерея', 'BugShot · Gallery'}"
         Icon="pack://application:,,,/Assets/BugShot.ico"
         Width="1200" Height="800" MinWidth="520" MinHeight="360"
         WindowStartupLocation="CenterScreen"
@@ -145,11 +145,11 @@
         <Border DockPanel.Dock="Top" Style="{StaticResource GlassCard}" Margin="12,12,12,4" Padding="8">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource SortButton}" Click="Sort_Click"
-                        ToolTip="Змінити порядок">
+                        ToolTip="{local:Tr 'Змінити порядок', 'Change order'}">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Сортування: " Foreground="{StaticResource TextSecondary}" FontSize="13"
+                        <TextBlock Text="{local:Tr 'Сортування: ', 'Sort: '}" Foreground="{StaticResource TextSecondary}" FontSize="13"
                                    VerticalAlignment="Center"/>
-                        <TextBlock Text="Дата" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock Text="{local:Tr 'Дата', 'Date'}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
                         <TextBlock x:Name="SortArrow" Style="{StaticResource Glyph}" FontSize="12" Margin="8,1,0,0"
                                    Text="&#xE74B;"/>
                     </StackPanel>
@@ -166,7 +166,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="Search" Style="{StaticResource PillTextBox}" Margin="12,0,2,0"
                                  TextChanged="Search_TextChanged"/>
-                        <TextBlock x:Name="SearchHint" Text="Пошук за назвою" Foreground="{StaticResource TextTertiary}"
+                        <TextBlock x:Name="SearchHint" Text="{local:Tr 'Пошук за назвою', 'Search by name'}" Foreground="{StaticResource TextTertiary}"
                                    FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                         <Button x:Name="SearchIcon" Grid.Column="1" Margin="0,0,3,0" Click="ClearSearch_Click">
                             <Button.Style>
@@ -180,7 +180,7 @@
                                             </MultiDataTrigger.Conditions>
                                             <Setter Property="Tag" Value="clear"/>
                                             <Setter Property="IsHitTestVisible" Value="True"/>
-                                            <Setter Property="ToolTip" Value="Очистити"/>
+                                            <Setter Property="ToolTip" Value="{local:Tr 'Очистити', 'Clear'}"/>
                                         </MultiDataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -219,8 +219,8 @@
                                     MouseEnter="Tile_MouseEnter" MouseLeave="Tile_MouseLeave">
                                 <Button.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="Копіювати" Click="CopyItem_Click"/>
-                                        <MenuItem Header="Видалити" Click="DeleteItem_Click"/>
+                                        <MenuItem Header="{local:Tr 'Копіювати', 'Copy'}" Click="CopyItem_Click"/>
+                                        <MenuItem Header="{local:Tr 'Видалити', 'Delete'}" Click="DeleteItem_Click"/>
                                     </ContextMenu>
                                 </Button.ContextMenu>
                                 <StackPanel>
@@ -241,7 +241,7 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Style="{StaticResource Glyph}" FontSize="11" Foreground="White"
                                                                Text="&#xE714;" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Відео" Foreground="White" FontSize="11"/>
+                                                    <TextBlock Text="{local:Tr 'Відео', 'Video'}" Foreground="White" FontSize="11"/>
                                                 </StackPanel>
                                             </Border>
                                         </Grid>
@@ -275,7 +275,7 @@
                                             <Button Style="{StaticResource CardAction}" Click="CopyAction_Click">
                                                 <StackPanel>
                                                     <TextBlock Style="{StaticResource SmallGlyph}" Text="&#xE8C8;"/>
-                                                    <TextBlock Text="Скопіювати" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                                    <TextBlock Text="{local:Tr 'Скопіювати', 'Copy'}" Margin="0,3,0,0" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Style="{StaticResource CardAction}" Click="EditAction_Click">
@@ -287,7 +287,7 @@
                                             <Button Style="{StaticResource CardAction}" Click="ShowAction_Click">
                                                 <StackPanel>
                                                     <TextBlock Style="{StaticResource SmallGlyph}" Text="&#xE838;"/>
-                                                    <TextBlock Text="Показати" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                                    <TextBlock Text="{local:Tr 'Показати', 'Show'}" Margin="0,3,0,0" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                         </UniformGrid>

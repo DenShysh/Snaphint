@@ -145,8 +145,9 @@ namespace BugShot
             // A disabled button shows its tooltip only with this flag.
             ToolTipService.SetShowOnDisabled(VideoButton, true);
             VideoButton.ToolTip = fits
-                ? $"Відео {_videoHint} (R)"
-                : $"Область завелика для відео: максимум {VideoRecorder.MaxWidth}x{VideoRecorder.MaxHeight}";
+                ? Loc.S($"Відео {_videoHint} (R)", $"Video {_videoHint} (R)")
+                : Loc.S($"Область завелика для відео: максимум {VideoRecorder.MaxWidth}x{VideoRecorder.MaxHeight}",
+                        $"Area too large for video: maximum {VideoRecorder.MaxWidth}x{VideoRecorder.MaxHeight}");
 
             Toolbar.Visibility = Visibility.Visible;
             Toolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

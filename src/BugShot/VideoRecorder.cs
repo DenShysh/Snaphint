@@ -273,7 +273,7 @@ namespace BugShot
                     written++;
                 }
 
-                if (written == 0) throw new InvalidOperationException("Не записано жодного кадру.");
+                if (written == 0) throw new InvalidOperationException(Loc.S("Не записано жодного кадру.", "No frames were recorded."));
                 writer.Finalize_();
                 Marshal.ReleaseComObject(writer);
                 writer = null;

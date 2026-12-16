@@ -117,7 +117,7 @@ namespace BugShot
         private void Player_MediaFailed(object sender, ExceptionRoutedEventArgs e)
         {
             // Rare (e.g. Windows "N" editions without media components): the file is still saved and usable.
-            ShowToast("Не вдалося відтворити відео тут, але файл збережено");
+            ShowToast(Loc.S("Не вдалося відтворити відео тут, але файл збережено", "Couldn't play the video here, but the file is saved"));
         }
 
         private void Video_Click(object sender, MouseButtonEventArgs e) => TogglePause();
@@ -232,12 +232,12 @@ namespace BugShot
                     _copying = false;
                     Close();
                     Copied?.Invoke();
-                    CopiedToast.Show("Відео скопійовано: вставте його через Ctrl+V", screen);
+                    CopiedToast.Show(Loc.S("Відео скопійовано: вставте його через Ctrl+V", "Video copied: paste it with Ctrl+V"), screen);
                 },
                 failed: () =>
                 {
                     _copying = false;
-                    CopiedToast.Show("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", screen, error: true);
+                    CopiedToast.Show(Loc.S("Буфер обміну зайнятий іншою програмою. Спробуйте ще раз.", "The clipboard is busy in another app. Try again."), screen, error: true);
                 });
         }
 
@@ -245,8 +245,8 @@ namespace BugShot
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Зберегти відео",
-                Filter = "Відео MP4 (*.mp4)|*.mp4",
+                Title = Loc.S("Зберегти відео", "Save video"),
+                Filter = Loc.S("Відео MP4 (*.mp4)|*.mp4", "MP4 video (*.mp4)|*.mp4"),
                 DefaultExt = ".mp4",
                 FileName = Path.GetFileName(_path),
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
@@ -255,11 +255,11 @@ namespace BugShot
             try
             {
                 File.Copy(_path, dialog.FileName, overwrite: true);
-                ShowToast("Збережено");
+                ShowToast(Loc.S("Збережено", "Saved"));
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося зберегти:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося зберегти:\n", "Couldn't save:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -271,12 +271,12 @@ namespace BugShot
             try
             {
                 Gallery.DeletePermanently(_path);
-                CopiedToast.Show("Видалено", Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
+                CopiedToast.Show(Loc.S("Видалено", "Deleted"), Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
                 Close();
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не вдалося видалити:\n" + ex.Message, "BugShot",
+                MessageBox.Show(this, Loc.S("Не вдалося видалити:\n", "Couldn't delete:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 Player.Source = new Uri(_path);
                 Player.Play();

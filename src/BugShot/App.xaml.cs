@@ -34,12 +34,13 @@ namespace BugShot
             _singleInstance = new Mutex(true, MutexName, out bool isFirst);
             if (!isFirst)
             {
-                MessageBox.Show("BugShot вже запущено. Шукайте іконку в треї.", "BugShot");
+                MessageBox.Show(Loc.S("BugShot вже запущено. Шукайте іконку в треї.", "BugShot is already running. Look for its icon in the tray."), "BugShot");
                 Shutdown();
                 return;
             }
 
             _settings = Settings.Load();
+            Loc.Apply(_settings.Language);
             RefreshAutostartPath();
             _gallery = new Gallery(Gallery.ResolveFolder(_settings.ScreenshotsFolder, out bool usedFallback));
             CreateTray();
@@ -49,8 +50,10 @@ namespace BugShot
             if (!RegisterHotkey())
             {
                 _tray!.ShowBalloonTip(5000, "BugShot",
-                    $"Не вдалося зайняти {_settings.HotkeyText}: її вже використовує інша програма. " +
-                    "Знімок можна зробити з меню іконки в треї, а клавішу змінити там же.", Forms.ToolTipIcon.Warning);
+                    Loc.S($"Не вдалося зайняти {_settings.HotkeyText}: її вже використовує інша програма. " +
+                          "Знімок можна зробити з меню іконки в треї, а клавішу змінити там же.",
+                          $"Couldn't use {_settings.HotkeyText}: another app already uses it. " +
+                          "You can take a screenshot from the tray icon menu and change the hotkey there."), Forms.ToolTipIcon.Warning);
             }
             else if (usedFallback && !_settings.FallbackNoticeShown)
             {
@@ -58,13 +61,16 @@ namespace BugShot
                 _settings.FallbackNoticeShown = true;
                 TrySaveSettings();
                 _tray!.ShowBalloonTip(6000, "BugShot",
-                    $"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео. " +
-                    $"Знімки зберігаються в {_gallery.Folder}.", Forms.ToolTipIcon.Info);
+                    Loc.S($"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео. " +
+                          $"Знімки зберігаються в {_gallery.Folder}.",
+                          $"Press {_settings.HotkeyText} to take a screenshot or record a video. " +
+                          $"Screenshots are saved to {_gallery.Folder}."), Forms.ToolTipIcon.Info);
             }
             else
             {
                 _tray!.ShowBalloonTip(3000, "BugShot",
-                    $"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео.", Forms.ToolTipIcon.Info);
+                    Loc.S($"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео.",
+                          $"Press {_settings.HotkeyText} to take a screenshot or record a video."), Forms.ToolTipIcon.Info);
             }
         }
 
@@ -76,7 +82,7 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не вдалося зберегти налаштування:\n" + ex.Message, "BugShot",
+                MessageBox.Show(Loc.S("Не вдалося зберегти налаштування:\n", "Couldn't save settings:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -106,7 +112,9 @@ namespace BugShot
         }
 
         private void RegisterHotkeyText() =>
-            _captureItem!.Text = $"Знімок або відео ({_settings.HotkeyText})";
+            _captureItem!.Text = _recording != null
+                ? Loc.S($"Зупинити запис ({_settings.HotkeyText})", $"Stop recording ({_settings.HotkeyText})")
+                : Loc.S($"Знімок або відео ({_settings.HotkeyText})", $"Screenshot or video ({_settings.HotkeyText})");
 
         private void ChangeHotkey()
         {
@@ -136,7 +144,8 @@ namespace BugShot
             {
                 TrySaveSettings();
                 _tray!.ShowBalloonTip(3000, "BugShot",
-                    $"Тепер знімок робиться клавішами {_settings.HotkeyText}.", Forms.ToolTipIcon.Info);
+                    Loc.S($"Тепер знімок робиться клавішами {_settings.HotkeyText}.",
+                          $"Screenshots are now taken with {_settings.HotkeyText}."), Forms.ToolTipIcon.Info);
             }
             else
             {
@@ -144,7 +153,8 @@ namespace BugShot
                 _settings.HotkeyModifiers = oldMods;
                 _settings.HotkeyKey = oldKey;
                 RegisterHotkey();
-                MessageBox.Show($"{taken} вже використовує інша програма. Залишаю {_settings.HotkeyText}.",
+                MessageBox.Show(Loc.S($"{taken} вже використовує інша програма. Залишаю {_settings.HotkeyText}.",
+                                      $"{taken} is already used by another app. Keeping {_settings.HotkeyText}."),
                     "BugShot", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -201,32 +211,68 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не вдалося змінити автозапуск:\n" + ex.Message, "BugShot",
+                MessageBox.Show(Loc.S("Не вдалося змінити автозапуск:\n", "Couldn't change autostart:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             _autostartItem!.Checked = IsAutostartEnabled();
         }
 
-        private void CreateTray()
+        private Forms.ContextMenuStrip BuildMenu()
         {
             var menu = new Forms.ContextMenuStrip();
-            _captureItem = new Forms.ToolStripMenuItem("Зробити знімок", null, (_, _) => StartCapture());
+            _captureItem = new Forms.ToolStripMenuItem("", null, (_, _) => StartCapture());
             menu.Items.Add(_captureItem);
-            menu.Items.Add("Галерея", null, (_, _) => OpenGallery());
+            menu.Items.Add(Loc.S("Галерея", "Gallery"), null, (_, _) => OpenGallery());
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("Гаряча клавіша…", null, (_, _) => ChangeHotkey());
-            _autostartItem = new Forms.ToolStripMenuItem("Запускати з Windows", null, (_, _) => ToggleAutostart())
+            menu.Items.Add(Loc.S("Гаряча клавіша…", "Hotkey…"), null, (_, _) => ChangeHotkey());
+            _autostartItem = new Forms.ToolStripMenuItem(Loc.S("Запускати з Windows", "Start with Windows"), null, (_, _) => ToggleAutostart())
             {
                 Checked = IsAutostartEnabled(),
             };
             menu.Items.Add(_autostartItem);
-            _fpsItem = new Forms.ToolStripMenuItem("Відео 60 кадрів/с (плавніше, файл більший)", null, (_, _) => ToggleVideoFps())
+            _fpsItem = new Forms.ToolStripMenuItem(Loc.S("Відео 60 кадрів/с (плавніше, файл більший)", "Video at 60 fps (smoother, bigger file)"),
+                null, (_, _) => ToggleVideoFps())
             {
                 Checked = _settings.VideoFps == 60,
             };
             menu.Items.Add(_fpsItem);
+
+            // Language: follows Windows unless picked here.
+            var language = new Forms.ToolStripMenuItem("Мова / Language");
+            AddLanguageItem(language, "", Loc.S("Як у Windows", "Same as Windows"));
+            AddLanguageItem(language, "uk", "Українська");
+            AddLanguageItem(language, "en", "English");
+            menu.Items.Add(language);
+
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("Вихід", null, (_, _) => Shutdown());
+            menu.Items.Add(Loc.S("Вихід", "Exit"), null, (_, _) => Shutdown());
+            RegisterHotkeyText();
+            return menu;
+        }
+
+        private void AddLanguageItem(Forms.ToolStripMenuItem parent, string code, string text)
+        {
+            parent.DropDownItems.Add(new Forms.ToolStripMenuItem(text, null, (_, _) => SetLanguage(code))
+            {
+                Checked = _settings.Language == code,
+            });
+        }
+
+        private void SetLanguage(string code)
+        {
+            if (_settings.Language == code) return;
+            _settings.Language = code;
+            Loc.Apply(code);
+            TrySaveSettings();
+            // The menu is rebuilt in the new language; windows opened from now on use it too.
+            var old = _tray!.ContextMenuStrip;
+            _tray.ContextMenuStrip = BuildMenu();
+            old?.Dispose();
+        }
+
+        private void CreateTray()
+        {
+            var menu = BuildMenu();
 
             _tray = new Forms.NotifyIcon
             {
@@ -261,7 +307,7 @@ namespace BugShot
             try
             {
                 var shot = ScreenCapture.CaptureVirtualScreen();
-                var overlay = new OverlayWindow(shot, $"до {MaxVideoSeconds} с");
+                var overlay = new OverlayWindow(shot, Loc.S($"до {MaxVideoSeconds} с", $"up to {MaxVideoSeconds} s"));
                 overlay.ShowDialog();
 
                 if (overlay.Choice == OverlayChoice.Screenshot && overlay.Result is { } cropped)
@@ -276,7 +322,7 @@ namespace BugShot
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не вдалося зробити знімок:\n" + ex.Message, "BugShot",
+                MessageBox.Show(Loc.S("Не вдалося зробити знімок:\n", "Couldn't take a screenshot:\n") + ex.Message, "BugShot",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
@@ -294,14 +340,14 @@ namespace BugShot
             var session = new RecordingSession(area, _settings.VideoFps, TimeSpan.FromSeconds(MaxVideoSeconds),
                 _gallery.NewVideoPath());
             _recording = session;
-            _captureItem!.Text = $"Зупинити запис ({_settings.HotkeyText})";
+            RegisterHotkeyText();
             session.Finished += (path, error) =>
             {
                 _recording = null;
                 RegisterHotkeyText();
                 if (error != null)
                 {
-                    MessageBox.Show("Не вдалося записати відео:\n" + error.Message, "BugShot",
+                    MessageBox.Show(Loc.S("Не вдалося записати відео:\n", "Couldn't record the video:\n") + error.Message, "BugShot",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 else if (path != null)

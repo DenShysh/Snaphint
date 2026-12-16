@@ -1,6 +1,7 @@
 <Window x:Class="BugShot.VideoWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:BugShot"
         Title="BugShot"
         Icon="pack://application:,,,/Assets/BugShot.ico"
         Width="900" Height="650"
@@ -50,17 +51,17 @@
             </DockPanel>
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource DangerIconButton}"
-                        ToolTip="Видалити (Delete)" Click="Delete_Click">
+                        ToolTip="{local:Tr 'Видалити (Delete)', 'Delete (Delete)'}" Click="Delete_Click">
                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE74D;"/>
                 </Button>
-                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="Пауза / відтворити (пробіл). Стрілки ← →: на 1 с назад / вперед" Click="PlayPause_Click">
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Пауза / відтворити (пробіл). Стрілки ← →: на 1 с назад / вперед', 'Pause / play (Space). Arrows ← →: 1 s back / forward'}" Click="PlayPause_Click">
                     <TextBlock x:Name="PlayPauseIcon" Style="{StaticResource Glyph}" Text="&#xE769;"/>
                 </Button>
                 <Border DockPanel.Dock="Left" Style="{StaticResource BarSeparator}"/>
-                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="Копіювати файл (Ctrl+C)" Click="Copy_Click">
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Копіювати файл (Ctrl+C)', 'Copy file (Ctrl+C)'}" Click="Copy_Click">
                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;"/>
                 </Button>
-                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="Зберегти як… (Ctrl+S)" Click="SaveAs_Click">
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Зберегти як… (Ctrl+S)', 'Save as… (Ctrl+S)'}" Click="SaveAs_Click">
                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE792;"/>
                 </Button>
                 <Border DockPanel.Dock="Left" Style="{StaticResource BarSeparator}"/>
