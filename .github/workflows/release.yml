@@ -58,7 +58,7 @@ jobs:
 
           Lightweight screenshot tool for QA: capture an area, mark it up (rectangles, arrows, blur, text bubbles), copy it into your bug report.
 
-          **Download:** ``BugShot-Setup-$v.exe`` below. It installs for the current user, no administrator rights needed.
+          **Download:** ``BugShot-Setup-$v.exe`` below (``BugShot-Setup.exe`` is the same file under a fixed name, for direct links). It installs for the current user, no administrator rights needed.
 
           **Requirements:** Windows 10 (1903+) or Windows 11, x64 / x86 / ARM64. Uses .NET Framework 4.8, which is built into Windows, so nothing else to install.
 
@@ -68,4 +68,7 @@ jobs:
           "@
           $notes = ($notes -split "`n" | ForEach-Object { $_ -replace '^\s{10}', '' }) -join "`n"
           Set-Content release-notes.md $notes -Encoding utf8
-          gh release create "$env:GITHUB_REF_NAME" "installer/Output/BugShot-Setup-$v.exe" --title "BugShot $v" --notes-file release-notes.md
+          # Same installer under a fixed name, so this link always gives the newest one:
+          # https://github.com/DenShysh/BugShot/releases/latest/download/BugShot-Setup.exe
+          Copy-Item "installer/Output/BugShot-Setup-$v.exe" "installer/Output/BugShot-Setup.exe"
+          gh release create "$env:GITHUB_REF_NAME" "installer/Output/BugShot-Setup-$v.exe" "installer/Output/BugShot-Setup.exe" --title "BugShot $v" --notes-file release-notes.md
