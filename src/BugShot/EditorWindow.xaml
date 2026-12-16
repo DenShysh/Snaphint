@@ -112,7 +112,7 @@
                      and the colour card level with the colour button while it is open. -->
                 <Grid x:Name="SideColumn" Grid.Column="0" VerticalAlignment="Top" Margin="12,12,-6,12">
                 <!-- Options of the selected tool; only the matching group is shown. -->
-                <Border x:Name="OptionsCard" VerticalAlignment="Top"
+                <Border x:Name="OptionsCard" VerticalAlignment="Top" HorizontalAlignment="Center"
                         Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
                     <StackPanel x:Name="OptionsPanel">
                         <!-- Rectangle or oval -->
@@ -172,9 +172,9 @@
                 </Border>
 
                 <!-- Colour card: opened by the colour button, placed level with it in code. -->
-                <Border x:Name="ColorCard" VerticalAlignment="Top" Visibility="Collapsed"
+                <Border x:Name="ColorCard" VerticalAlignment="Top" HorizontalAlignment="Center" Visibility="Collapsed"
                         Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
-                        <UniformGrid x:Name="ColorOptions" Columns="2" Width="42" HorizontalAlignment="Center">
+                        <UniformGrid x:Name="ColorOptions" Columns="2" Width="40" HorizontalAlignment="Center">
                             <RadioButton x:Name="ColorRed" GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
                                          Background="#FFE83E3E" Tag="#FFE83E3E" ToolTip="Червоний" Checked="Color_Checked"/>
                             <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
