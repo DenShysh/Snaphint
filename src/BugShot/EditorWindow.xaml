@@ -61,13 +61,13 @@
                                      ToolTip="Стрілка (A)" Checked="Tool_Checked">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AD;"/>
                         </RadioButton>
-                        <RadioButton x:Name="BlurTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
-                                     ToolTip="Розмиття (B)" Checked="Tool_Checked">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE80A;"/>
-                        </RadioButton>
                         <RadioButton x:Name="TextTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
                                      ToolTip="Текст (T)" Checked="Tool_Checked">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;"/>
+                        </RadioButton>
+                        <RadioButton x:Name="BlurTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="Розмиття (B)" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE80A;"/>
                         </RadioButton>
 
                         <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>

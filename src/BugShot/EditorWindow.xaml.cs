@@ -369,6 +369,7 @@ namespace BugShot
                 PrepareHidden(hwnd);
             };
             _palette.SizeChanged += (_, _) => PositionPalette();
+            _palette.Loaded += (_, _) => PlaceSideCards();
 
             // Editor and palette appear together: both start cloaked (invisible but laid out and painted),
             // and are uncloaked in the same moment once both have rendered their first frame.
@@ -545,7 +546,7 @@ namespace BugShot
             BlurOptions.Visibility = s_tool == EditorTool.Blur ? Visibility.Visible : Visibility.Collapsed;
             TextOptions.Visibility = s_tool == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
             UpdateBrushCursor(null);
-            if (ColorCard.Visibility == Visibility.Visible) PlaceColorCard();
+            PlaceSideCards();
         }
 
         // The colour applies to rectangles, ovals, arrows and lines; blur and text ignore it.
@@ -562,17 +563,32 @@ namespace BugShot
         private void ShowColorCard(bool show)
         {
             ColorCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            if (show) PlaceColorCard();
+            PlaceSideCards();
         }
 
-        /// <summary>Puts the colour card level with the colour button, below the tool options.</summary>
-        private void PlaceColorCard()
+        /// <summary>
+        /// Lines the side cards up with their buttons: the options card's top with the active tool's top,
+        /// the colour card's top with the colour button's top (pushed down if it would overlap the options).
+        /// </summary>
+        private void PlaceSideCards()
         {
+            if (_palette == null || !_palette.IsLoaded) return;
             PaletteRoot.UpdateLayout();
-            double buttonMid = ColorButton.TranslatePoint(new Point(0, ColorButton.ActualHeight / 2), PaletteCard).Y;
-            double top = buttonMid - ColorCard.ActualHeight / 2;
-            top = Math.Max(top, OptionsCard.ActualHeight + OptionsGap); // never over the options
-            ColorCard.Margin = new Thickness(0, Math.Max(0, top), 0, 0);
+            var tool = s_tool switch
+            {
+                EditorTool.Rectangle => RectTool,
+                EditorTool.Blur => BlurTool,
+                EditorTool.Text => TextTool,
+                _ => ArrowTool,
+            };
+            // The cards have the same padding as the palette, so their first row lines up with the button.
+            double optionsTop = Math.Max(0, tool.TranslatePoint(new Point(0, 0), PaletteCard).Y - PaletteCard.Padding.Top);
+            OptionsCard.Margin = new Thickness(0, optionsTop, 0, 0);
+
+            if (ColorCard.Visibility != Visibility.Visible) return;
+            double colorTop = ColorButton.TranslatePoint(new Point(0, 0), PaletteCard).Y - PaletteCard.Padding.Top;
+            colorTop = Math.Max(colorTop, optionsTop + OptionsCard.ActualHeight + OptionsGap);
+            ColorCard.Margin = new Thickness(0, Math.Max(0, colorTop), 0, 0);
         }
 
         private void RectShape_Checked(object sender, RoutedEventArgs e) => s_oval = sender == OvalShapeOption;
