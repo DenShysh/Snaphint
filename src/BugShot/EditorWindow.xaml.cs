@@ -549,12 +549,32 @@ namespace BugShot
             PlaceSideCards();
         }
 
-        // The colour applies to rectangles, ovals, arrows and lines; blur and text ignore it.
+        // The colour applies to rectangles, ovals, arrows, lines and the text bubble's outline; blur ignores it.
         private void Color_Checked(object sender, RoutedEventArgs e)
         {
             if (sender is not RadioButton { Tag: string tag }) return;
             s_color = (Color)ColorConverter.ConvertFromString(tag);
             ColorDot.Fill = new SolidColorBrush(s_color);
+
+            // While typing, the bubble being typed into takes the new colour right away.
+            if (_editIndex >= 0 && _items[_editIndex] is TextAnnotation b && b.Border != s_color)
+            {
+                b = b with { Border = s_color };
+                _items[_editIndex] = b;
+                Layer.Editing = b;
+                Layer.InvalidateVisual();
+            }
+        }
+
+        /// <summary>The palette icons show the chosen option of each tool.</summary>
+        private void UpdateToolIcons()
+        {
+            if (OvalIcon == null) return;
+            RectIcon.Visibility = s_oval ? Visibility.Collapsed : Visibility.Visible;
+            OvalIcon.Visibility = s_oval ? Visibility.Visible : Visibility.Collapsed;
+            ArrowIcon.Visibility = s_line ? Visibility.Collapsed : Visibility.Visible;
+            LineIcon.Visibility = s_line ? Visibility.Visible : Visibility.Collapsed;
+            BlurIcon.Text = s_blurBrush ? "" : "";
         }
 
         private void ColorButton_Click(object sender, RoutedEventArgs e) =>
@@ -599,13 +619,14 @@ namespace BugShot
             ColorCard.Margin = new Thickness(0, Math.Max(0, colorTop), 0, 0);
         }
 
-        private void RectShape_Checked(object sender, RoutedEventArgs e) => s_oval = sender == OvalShapeOption;
+        private void RectShape_Checked(object sender, RoutedEventArgs e) { s_oval = sender == OvalShapeOption; UpdateToolIcons(); }
 
-        private void ArrowShape_Checked(object sender, RoutedEventArgs e) => s_line = sender == LineShapeOption;
+        private void ArrowShape_Checked(object sender, RoutedEventArgs e) { s_line = sender == LineShapeOption; UpdateToolIcons(); }
 
         private void BlurMode_Checked(object sender, RoutedEventArgs e)
         {
             s_blurBrush = sender == BlurBrushOption;
+            UpdateToolIcons();
             UpdateBrushCursor(null);
         }
 
@@ -885,7 +906,7 @@ namespace BugShot
                 {
                     // Preview while dragging: an empty bubble at the release point, tail at the press point.
                     if ((end - start).Length < ClickSlop) return null;
-                    return new TextAnnotation(start, end, "", s_textSize);
+                    return new TextAnnotation(start, end, "", s_textSize, s_color);
                 }
                 default:
                 {
@@ -945,7 +966,7 @@ namespace BugShot
                 position = release;
             }
             var before = new List<Annotation>(_items);
-            _items.Add(new TextAnnotation(tip, position, "", s_textSize));
+            _items.Add(new TextAnnotation(tip, position, "", s_textSize, s_color));
             BeginEditBubble(_items.Count - 1, isNew: true, before);
         }
 

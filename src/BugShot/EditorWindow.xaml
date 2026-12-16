@@ -55,11 +55,22 @@
                     <StackPanel>
                         <RadioButton x:Name="RectTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
                                      ToolTip="Прямокутник (R)" Checked="Tool_Checked">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE739;"/>
+                            <!-- Icon follows the chosen option (rectangle / oval). -->
+                            <Grid>
+                                <TextBlock x:Name="RectIcon" Style="{StaticResource Glyph}" Text="&#xE739;"/>
+                                <Ellipse x:Name="OvalIcon" Width="20" Height="15" StrokeThickness="1.5" Visibility="Collapsed"
+                                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </Grid>
                         </RadioButton>
                         <RadioButton x:Name="ArrowTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
                                      ToolTip="Стрілка (A)" Checked="Tool_Checked">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AD;"/>
+                            <!-- Icon follows the chosen option (arrow / line). -->
+                            <Grid>
+                                <TextBlock x:Name="ArrowIcon" Style="{StaticResource Glyph}" Text="&#xE8AD;"/>
+                                <Line x:Name="LineIcon" X1="2" Y1="17" X2="17" Y2="2" StrokeThickness="1.6" Visibility="Collapsed"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </Grid>
                         </RadioButton>
                         <RadioButton x:Name="TextTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
                                      ToolTip="Текст (T)" Checked="Tool_Checked">
@@ -67,7 +78,8 @@
                         </RadioButton>
                         <RadioButton x:Name="BlurTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
                                      ToolTip="Розмиття (B)" Checked="Tool_Checked">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE80A;"/>
+                            <!-- Icon follows the chosen option (rectangle / brush). -->
+                            <TextBlock x:Name="BlurIcon" Style="{StaticResource Glyph}" Text="&#xE80A;"/>
                         </RadioButton>
 
                         <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>

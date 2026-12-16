@@ -56,7 +56,7 @@ namespace BugShot
     }
 
     /// <summary>A speech bubble: <paramref name="Position"/> is the bubble's top-left, the tail points at <paramref name="Tip"/>.</summary>
-    public sealed record TextAnnotation(Point Tip, Point Position, string Text, double FontSize = AnnotationRenderer.BubbleFontSize) : Annotation;
+    public sealed record TextAnnotation(Point Tip, Point Position, string Text, double FontSize = AnnotationRenderer.BubbleFontSize, Color? Border = null) : Annotation;
 
     /// <summary>
     /// Draws annotations in image-pixel coordinates, for the editor and for the final image.
@@ -189,7 +189,7 @@ namespace BugShot
             dc.DrawGeometry(Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0))), null, shape);
             dc.Pop();
 
-            var pen = new Pen(Frozen(new SolidColorBrush(BubbleBorderColor)), BubbleBorder) { LineJoin = PenLineJoin.Round };
+            var pen = new Pen(Frozen(new SolidColorBrush(b.Border ?? BubbleBorderColor)), BubbleBorder) { LineJoin = PenLineJoin.Round };
             pen.Freeze();
             dc.DrawGeometry(Brushes.White, pen, shape);
 
