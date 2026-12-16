@@ -41,32 +41,54 @@
                 </Grid>
             </Grid>
         </Grid>
+            <!-- Tool palette and the selected tool's options: moved at runtime into their own small window
+                 outside the editor's edge. The options column sits on the outer side of the palette. -->
+            <Grid x:Name="PaletteRoot" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <!-- Tool palette: moved at runtime into its own small window outside the editor's left edge. -->
+                <Border x:Name="PaletteCard" Grid.Column="1" VerticalAlignment="Top" Margin="12"
+                        Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
+                    <!-- A bit more opaque than other glass: the palette floats over any desktop, even a dark one. -->
+                    <StackPanel>
+                        <RadioButton x:Name="RectTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="Прямокутник (R)" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE739;"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ArrowTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="Стрілка (A)" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AD;"/>
+                        </RadioButton>
+                        <RadioButton x:Name="BlurTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="Розмиття (B)" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE80A;"/>
+                        </RadioButton>
+                        <RadioButton x:Name="TextTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="Текст (T)" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;"/>
+                        </RadioButton>
 
-            <!-- Tool palette: moved at runtime into its own small window outside the editor's left edge. -->
-            <Border x:Name="PaletteCard" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
-                    Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
-                <!-- A bit more opaque than other glass: the palette floats over any desktop, even a dark one. -->
-                <StackPanel>
-                    <RadioButton x:Name="RectTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
-                                 ToolTip="Прямокутник (R)" Checked="Tool_Checked">
-                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE739;"/>
-                    </RadioButton>
-                    <RadioButton x:Name="ArrowTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
-                                 ToolTip="Стрілка (A)" Checked="Tool_Checked">
-                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AD;"/>
-                    </RadioButton>
-                    <RadioButton x:Name="BlurTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
-                                 ToolTip="Розмиття (B)" Checked="Tool_Checked">
-                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE80A;"/>
-                    </RadioButton>
-                    <RadioButton x:Name="TextTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
-                                 ToolTip="Текст (T)" Checked="Tool_Checked">
-                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;"/>
-                    </RadioButton>
-
-                    <!-- Options of the selected tool; only the matching group is shown. -->
-                    <StackPanel x:Name="OptionsPanel">
                         <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Width="20" Height="32" Margin="0"
+                                    ToolTip="Скасувати (Ctrl+Z)" Click="Undo_Click">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE7A7;"/>
+                            </Button>
+                            <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Width="20" Height="32" Margin="0"
+                                    ToolTip="Повернути (Ctrl+Y)" Click="Redo_Click">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE7A6;"/>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Options of the selected tool; only the matching group is shown. -->
+                <Border x:Name="OptionsCard" Grid.Column="0" VerticalAlignment="Top" Margin="12,12,-6,12"
+                        Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
+                    <StackPanel x:Name="OptionsPanel">
 
                         <!-- Rectangle / arrow colour -->
                         <UniformGrid x:Name="ColorOptions" Columns="2" Width="42" HorizontalAlignment="Center">
@@ -112,21 +134,8 @@
                             </RadioButton>
                         </StackPanel>
                     </StackPanel>
-
-                    <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
-
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Width="20" Height="32" Margin="0"
-                                ToolTip="Скасувати (Ctrl+Z)" Click="Undo_Click">
-                            <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE7A7;"/>
-                        </Button>
-                        <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Width="20" Height="32" Margin="0"
-                                ToolTip="Повернути (Ctrl+Y)" Click="Redo_Click">
-                            <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE7A6;"/>
-                        </Button>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
 
             <!-- Toast -->
             <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"

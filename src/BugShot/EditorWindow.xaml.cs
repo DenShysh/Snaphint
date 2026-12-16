@@ -59,7 +59,7 @@ namespace BugShot
         private const double PaletteShadow = 12;   // PaletteCard margin, room for its shadow
         private const double PaletteOverlap = 2;   // card tucks this far under the editor edge
         private const double PaletteTop = 50;      // card top below the editor top
-        private const double PaletteCardWidth = 52;
+        private const double PaletteCardWidth = 98; // palette + options column, for centring
         private Point? _dragStart;
         private List<Point>? _stroke;  // blur brush stroke being painted
 
@@ -344,7 +344,7 @@ namespace BugShot
         /// </summary>
         private void CreatePalette()
         {
-            ((Panel)PaletteCard.Parent).Children.Remove(PaletteCard);
+            ((Panel)PaletteRoot.Parent).Children.Remove(PaletteRoot);
 
             _palette = new Window
             {
@@ -356,7 +356,7 @@ namespace BugShot
                 ShowActivated = false,
                 ResizeMode = ResizeMode.NoResize,
                 SizeToContent = SizeToContent.WidthAndHeight,
-                Content = PaletteCard,
+                Content = PaletteRoot,
             };
             _palette.SourceInitialized += (_, _) =>
             {
@@ -416,7 +416,10 @@ namespace BugShot
             ContentFade.FadeIn(this, _palette); // contents and palette fade in together
         }
 
-        /// <summary>Puts the palette outside the editor's left edge (right edge if no room, inside if maximized).</summary>
+        /// <summary>
+        /// Puts the palette outside the editor's left edge with the options column further out
+        /// (right edge with the options on the right if no room, inside if maximized).
+        /// </summary>
         private void PositionPalette()
         {
             if (_palette == null || !_palette.IsLoaded || WindowState == WindowState.Minimized) return;
@@ -430,21 +433,42 @@ namespace BugShot
 
             var dpi = VisualTreeHelper.GetDpi(this);
             double s = dpi.DpiScaleX;
-            // The palette window can be wider than the card (Windows' minimum window width);
-            // the card sits at its left, after the shadow margin.
-            double shadow = PaletteShadow * s;
-            double cardRight = (PaletteShadow + PaletteCard.ActualWidth) * s;
+            // Positions inside the palette window (its content sits at its left; the window can be wider
+            // than the content because of Windows' minimum window width). Both cards have a shadow margin
+            // and sit OptionsGap apart.
+            double cardW = PaletteCard.ActualWidth, optW = OptionsCard.ActualWidth;
+            double outerW = PaletteShadow + optW + OptionsGap + cardW;      // left edge of the first card to right edge of the second
             var work = Forms.Screen.FromHandle(editor).WorkingArea;
 
-            double x = frame.Left + PaletteOverlap * s - cardRight;          // card's right edge on the editor's left edge
-            if (x + shadow < work.Left)
-                x = frame.Right - PaletteOverlap * s - shadow;              // no room: right side
-            if (x + cardRight > work.Right)
-                x = frame.Left + 8 * s - shadow;                            // no room either side (maximized): inside
-            double y = frame.Top + PaletteTop * s - shadow;
+            // Left of the editor: [options][palette], the palette's right edge on the editor's left edge.
+            bool optionsLeft = true;
+            double x = frame.Left + PaletteOverlap * s - outerW * s;
+            if (x + PaletteShadow * s < work.Left)
+            {
+                // No room: right of the editor, [palette][options].
+                optionsLeft = false;
+                x = frame.Right - PaletteOverlap * s - PaletteShadow * s;
+                if (x + outerW * s > work.Right)
+                    x = frame.Left + 8 * s - PaletteShadow * s;             // no room either side (maximized): inside
+            }
+            SetOptionsSide(optionsLeft);
+            double y = frame.Top + PaletteTop * s - PaletteShadow * s;
 
             SetWindowPos(palette, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0,
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+
+        private const double OptionsGap = 6; // between the options card and the palette card
+
+        /// <summary>Options column on the outer side of the palette: left of it, or right of it.</summary>
+        private void SetOptionsSide(bool left)
+        {
+            int optionsCol = left ? 0 : 1;
+            if (Grid.GetColumn(OptionsCard) == optionsCol) return;
+            Grid.SetColumn(OptionsCard, optionsCol);
+            Grid.SetColumn(PaletteCard, 1 - optionsCol);
+            double m = PaletteShadow, overlap = OptionsGap - PaletteShadow; // negative margin pulls the cards together
+            OptionsCard.Margin = left ? new Thickness(m, m, overlap, m) : new Thickness(overlap, m, m, m);
         }
 
         private void Viewport_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFit();
