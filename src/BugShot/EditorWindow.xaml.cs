@@ -581,13 +581,21 @@ namespace BugShot
                 EditorTool.Text => TextTool,
                 _ => ArrowTool,
             };
-            // The cards have the same padding as the palette, so their first row lines up with the button.
-            double optionsTop = Math.Max(0, tool.TranslatePoint(new Point(0, 0), PaletteCard).Y - PaletteCard.Padding.Top);
-            OptionsCard.Margin = new Thickness(0, optionsTop, 0, 0);
+            // The owner's layout: rectangle options hang down from the tool (top-aligned), arrow and text
+            // options are centred on it, blur options sit above its bottom edge (bottom-aligned), so none
+            // reach the colour card. The cards have the palette's padding, so rows line up with buttons.
+            double pad = PaletteCard.Padding.Top;
+            double toolTop = tool.TranslatePoint(new Point(0, 0), PaletteCard).Y;
+            double optionsTop = s_tool switch
+            {
+                EditorTool.Rectangle => toolTop - pad,
+                EditorTool.Blur => toolTop + tool.ActualHeight + pad - OptionsCard.ActualHeight,
+                _ => toolTop + tool.ActualHeight / 2 - OptionsCard.ActualHeight / 2,
+            };
+            OptionsCard.Margin = new Thickness(0, Math.Max(0, optionsTop), 0, 0);
 
-            if (ColorCard.Visibility != Visibility.Visible) return;
-            double colorTop = ColorButton.TranslatePoint(new Point(0, 0), PaletteCard).Y - PaletteCard.Padding.Top;
-            colorTop = Math.Max(colorTop, optionsTop + OptionsCard.ActualHeight + OptionsGap);
+            // The colour card never moves: its top lines up with the colour button's top.
+            double colorTop = ColorButton.TranslatePoint(new Point(0, 0), PaletteCard).Y - pad;
             ColorCard.Margin = new Thickness(0, Math.Max(0, colorTop), 0, 0);
         }
 
