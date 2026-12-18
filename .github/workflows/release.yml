@@ -58,7 +58,7 @@ jobs:
 
           Lightweight screenshot tool for QA: capture an area, mark it up (rectangles, arrows, blur, text bubbles), copy it into your bug report.
 
-          **Download:** ``Snaphint-Setup-$v.exe`` below (``Snaphint-Setup.exe`` is the same file under a fixed name, for direct links). It installs for the current user, no administrator rights needed.
+          **Download:** ``Snaphint-Setup-$v.exe`` below (``Snaphint-Setup.exe`` is the same file under a fixed name, for direct links; ``BugShot-Setup.exe`` too, so links made before the rename keep working). It installs for the current user, no administrator rights needed.
 
           **Requirements:** Windows 10 (1903+) or Windows 11, x64 / x86 / ARM64. Uses .NET Framework 4.8, which is built into Windows, so nothing else to install.
 
