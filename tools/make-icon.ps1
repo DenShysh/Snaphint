@@ -1,7 +1,7 @@
-# Generates src/BugShot/Assets/bugshot.ico (and PNG previews) for BugShot.
+# Generates src/Snaphint/Assets/snaphint.ico (and PNG previews) for Snaphint.
 # Run: powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1
 param(
-    [string]$OutDir = (Join-Path $PSScriptRoot '..\src\BugShot\Assets'),
+    [string]$OutDir = (Join-Path $PSScriptRoot '..\src\Snaphint\Assets'),
     [string]$PreviewDir = (Join-Path $PSScriptRoot 'icon-preview')
 )
 
@@ -118,5 +118,5 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
 }
 foreach ($img in $images) { $w.Write([byte[]]$img) }
 $w.Flush()
-[IO.File]::WriteAllBytes((Join-Path $OutDir 'bugshot.ico'), $out.ToArray())
-"Wrote $(Join-Path $OutDir 'bugshot.ico')"
+[IO.File]::WriteAllBytes((Join-Path $OutDir 'snaphint.ico'), $out.ToArray())
+"Wrote $(Join-Path $OutDir 'snaphint.ico')"

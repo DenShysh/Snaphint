@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v1.1.0 (it must match <Version> in src/BugShot/BugShot.csproj).
+# Push a tag like v1.1.0 (it must match <Version> in src/Snaphint/Snaphint.csproj).
 on:
   push:
     tags: ["v*"]
@@ -18,24 +18,24 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          [xml]$project = Get-Content src/BugShot/BugShot.csproj
+          [xml]$project = Get-Content src/Snaphint/Snaphint.csproj
           $version = ($project.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1).Trim()
           $tag = "$env:GITHUB_REF_NAME".TrimStart('v')
           if ($tag -ne $version) {
-            Write-Error "Tag $env:GITHUB_REF_NAME does not match <Version>$version</Version> in BugShot.csproj"
+            Write-Error "Tag $env:GITHUB_REF_NAME does not match <Version>$version</Version> in Snaphint.csproj"
             exit 1
           }
           "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Build BugShot.exe (.NET Framework 4.8)
-        run: dotnet build src/BugShot/BugShot.csproj -c Release
+      - name: Build Snaphint.exe (.NET Framework 4.8)
+        run: dotnet build src/Snaphint/Snaphint.csproj -c Release
 
       - name: Stage the exe for the installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force publish | Out-Null
-          Copy-Item src/BugShot/bin/Release/net48/BugShot.exe publish/BugShot.exe
-          (Get-Item publish/BugShot.exe).VersionInfo | Format-List ProductVersion, FileVersion
+          Copy-Item src/Snaphint/bin/Release/net48/Snaphint.exe publish/Snaphint.exe
+          (Get-Item publish/Snaphint.exe).VersionInfo | Format-List ProductVersion, FileVersion
 
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
@@ -43,7 +43,7 @@ jobs:
       - name: Build the installer
         shell: pwsh
         run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\BugShot.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\Snaphint.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem installer\Output
 
@@ -54,11 +54,11 @@ jobs:
         run: |
           $v = "${{ steps.version.outputs.version }}"
           $notes = @"
-          ## BugShot $v
+          ## Snaphint $v
 
           Lightweight screenshot tool for QA: capture an area, mark it up (rectangles, arrows, blur, text bubbles), copy it into your bug report.
 
-          **Download:** ``BugShot-Setup-$v.exe`` below (``BugShot-Setup.exe`` is the same file under a fixed name, for direct links). It installs for the current user, no administrator rights needed.
+          **Download:** ``Snaphint-Setup-$v.exe`` below (``Snaphint-Setup.exe`` is the same file under a fixed name, for direct links). It installs for the current user, no administrator rights needed.
 
           **Requirements:** Windows 10 (1903+) or Windows 11, x64 / x86 / ARM64. Uses .NET Framework 4.8, which is built into Windows, so nothing else to install.
 
@@ -69,6 +69,8 @@ jobs:
           $notes = ($notes -split "`n" | ForEach-Object { $_ -replace '^\s{10}', '' }) -join "`n"
           Set-Content release-notes.md $notes -Encoding utf8
           # Same installer under a fixed name, so this link always gives the newest one:
-          # https://github.com/DenShysh/BugShot/releases/latest/download/BugShot-Setup.exe
-          Copy-Item "installer/Output/BugShot-Setup-$v.exe" "installer/Output/BugShot-Setup.exe"
-          gh release create "$env:GITHUB_REF_NAME" "installer/Output/BugShot-Setup-$v.exe" "installer/Output/BugShot-Setup.exe" --title "BugShot $v" --notes-file release-notes.md
+          # https://github.com/DenShysh/Snaphint/releases/latest/download/Snaphint-Setup.exe
+          # BugShot-Setup.exe is the same file under the app's old name, so links made before the rename keep working.
+          Copy-Item "installer/Output/Snaphint-Setup-$v.exe" "installer/Output/Snaphint-Setup.exe"
+          Copy-Item "installer/Output/Snaphint-Setup-$v.exe" "installer/Output/BugShot-Setup.exe"
+          gh release create "$env:GITHUB_REF_NAME" "installer/Output/Snaphint-Setup-$v.exe" "installer/Output/Snaphint-Setup.exe" "installer/Output/BugShot-Setup.exe" --title "Snaphint $v" --notes-file release-notes.md

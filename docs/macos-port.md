@@ -1,6 +1,6 @@
-# BugShot for macOS: what to build
+# Snaphint for macOS: what to build
 
-Reference: the Windows app in `src/BugShot` (WPF, .NET Framework 4.8). The Mac version should behave the same, rebuilt natively in Swift (SwiftUI + AppKit, ScreenCaptureKit). Numbers below are in points unless noted; drawing coordinates are always image pixels.
+Reference: the Windows app in `src/Snaphint` (WPF, .NET Framework 4.8). The Mac version should behave the same, rebuilt natively in Swift (SwiftUI + AppKit, ScreenCaptureKit). Numbers below are in points unless noted; drawing coordinates are always image pixels.
 
 ## Target
 
@@ -10,7 +10,7 @@ Reference: the Windows app in `src/BugShot` (WPF, .NET Framework 4.8). The Mac v
 
 ## Menu bar
 
-Icon: the BugShot icon (red rounded square, white corner brackets, white up-right arrow), template version for the menu bar. Click opens the menu:
+Icon: the Snaphint icon (red rounded square, white corner brackets, white up-right arrow), template version for the menu bar. Click opens the menu:
 
 - «Зробити знімок (⌃⇧Q)», shows the current hotkey
 - «Галерея»
@@ -25,7 +25,7 @@ Icon: the BugShot icon (red rounded square, white corner brackets, white up-righ
 - Default: **Control+Shift+Q** (not ⌘⇧Q: on macOS that is "Log Out").
 - Global, via Carbon `RegisterEventHotKey` (no Accessibility permission needed).
 - «Гаряча клавіша…» opens a small window: press a new combination (needs ⌃, ⌥ or ⌘ plus a normal key), «За замовчуванням», «Зберегти», «Скасувати», Esc cancels. If the combination is taken, say so and keep the old one.
-- Settings stored in `~/Library/Application Support/BugShot/settings.json` (HotkeyModifiers, HotkeyKey).
+- Settings stored in `~/Library/Application Support/Snaphint/settings.json` (HotkeyModifiers, HotkeyKey).
 
 ## Capture
 
@@ -37,14 +37,14 @@ First capture triggers the macOS Screen Recording permission. If it's not grante
 
 ## Files and gallery
 
-- Folder: `~/Pictures/BugShot` (the app bundle can't be written to).
-- Name: `bugshot_dd-MM-yy_HH-mm.png`, then `_2`, `_3`… within the same minute.
-- Sort by the time parsed from the name (also accept `bugshot_dd-MM-yy_HH-mm-ss`, `bugshot_dd.MM.yy_HH-mm-ss`, `yyyy-MM-dd_HH-mm-ss`), then by the `_N` suffix; otherwise file creation time. Newest first by default.
+- Folder: `~/Pictures/Snaphint` (the app bundle can't be written to).
+- Name: `snaphint_dd-MM-yy_HH-mm.png`, then `_2`, `_3`… within the same minute.
+- Sort by the time parsed from the name (also accept `snaphint_dd-MM-yy_HH-mm-ss`, `snaphint_dd.MM.yy_HH-mm-ss`, `yyyy-MM-dd_HH-mm-ss`), then by the `_N` suffix; otherwise file creation time. Newest first by default.
 - Edits are written back into the same PNG (flattened) when the user copies, moves to another item, or closes the editor, only if something changed.
 
 ## Editor window
 
-Title «BugShot · <file name>». Opens sized so the image is 100 % if it fits in 90 % of the screen under the mouse, otherwise scaled down to fit (drawing stays in image pixels). Recompute the fit on resize. Dark background `#262626`. Appears and closes with a 0.5 s fade (ease-out in, ease-in out). Show it only once it has its final size, with no jump.
+Title «Snaphint · <file name>». Opens sized so the image is 100 % if it fits in 90 % of the screen under the mouse, otherwise scaled down to fit (drawing stays in image pixels). Recompute the fit on resize. Dark background `#262626`. Appears and closes with a 0.5 s fade (ease-out in, ease-in out). Show it only once it has its final size, with no jump.
 
 **Tool palette**: a separate white card (rounded 10, soft shadow) **outside the editor's left edge**, top = window top + 50. If there's no room on the left, put it on the right; if the window is full screen, put it inside. It follows the window, never takes focus, and fades with it. Buttons are 40×40 icons, active one highlighted (background `#FDE6E6`, icon coral `#E83E3E`):
 
@@ -88,7 +88,7 @@ A new capture while the editor is open reuses the window (no fade) and switches 
 
 ## Gallery window
 
-Title «BugShot · Галерея». Light grey `#F4F4F4`. Opens with as many 300 pt cards as fit in 92 % of the screen width (5, else 4, else 3), exactly that wide, 85 % of the screen high, centred, with no jump and a 0.5 s fade. On resize, cards stretch to fill the row (min 260 pt), so there's no empty band.
+Title «Snaphint · Галерея». Light grey `#F4F4F4`. Opens with as many 300 pt cards as fit in 92 % of the screen width (5, else 4, else 3), exactly that wide, 85 % of the screen high, centred, with no jump and a 0.5 s fade. On resize, cards stretch to fill the row (min 260 pt), so there's no empty band.
 
 - Top bar (white): search «Пошук за назвою» (filters by name as you type), «Знімків: N», on the right «Сортування: Дата» with an arrow toggling newest/oldest first.
 - Card: white, radius 6, soft shadow, red border on hover. Thumbnail 300×168 (keeps that aspect when stretched), aligned to the top. Below it the name, centred and bold. On hover the name is replaced by three actions (icon above small text): «Скопіювати» (copy + notification + close the gallery), «Редагувати» (open in the editor, gallery mode), «Показати» (reveal in Finder).
@@ -98,4 +98,4 @@ Title «BugShot · Галерея». Light grey `#F4F4F4`. Opens with as many 30
 
 ## Icon
 
-Same design as `src/BugShot/Assets/BugShot.ico`: coral red rounded square, four thin white corner brackets at the edges, a white arrow pointing up-right. Provide an `AppIcon.icns` (16…1024) and a monochrome template image for the menu bar.
+Same design as `src/Snaphint/Assets/Snaphint.ico`: coral red rounded square, four thin white corner brackets at the edges, a white arrow pointing up-right. Provide an `AppIcon.icns` (16…1024) and a monochrome template image for the menu bar.

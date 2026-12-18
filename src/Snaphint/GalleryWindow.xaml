@@ -1,0 +1,364 @@
+﻿<Window x:Class="Snaphint.GalleryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Snaphint"
+        Title="{local:Tr 'Snaphint · Галерея', 'Snaphint · Gallery'}"
+        Icon="pack://application:,,,/Assets/Snaphint.ico"
+        Width="1200" Height="800" MinWidth="520" MinHeight="360"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource AppBackground}"
+        FontFamily="{StaticResource UiFont}">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+
+        <!-- Glass card; on hover it turns into a white card with a light shadow and an accent outline. -->
+        <Style x:Key="Tile" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Margin" Value="7"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{StaticResource Glass}" CornerRadius="12" BorderThickness="1"
+                                BorderBrush="{StaticResource GlassBorder}" SnapsToDevicePixels="True"
+                                Effect="{StaticResource CardShadow}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="White"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="Bd" Property="Effect" Value="{StaticResource LiftShadow}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Small icon + text actions on a hovered card -->
+        <Style x:Key="CardAction" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Margin" Value="2,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Delete: the same card action, red on hover -->
+        <Style x:Key="DeleteAction" TargetType="Button" BasedOn="{StaticResource CardAction}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1FE83E3E"/>
+                                <Setter Property="Foreground" Value="#FFE83E3E"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sort: a pill button -->
+        <Style x:Key="SortButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{StaticResource GlassLight}" CornerRadius="16" Padding="12,0"
+                                Height="32" BorderThickness="1" BorderBrush="{StaticResource GlassBorder}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="White"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Search field: pill, no own border (the pill draws it) -->
+        <Style x:Key="PillTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
+            <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
+                                      VerticalAlignment="Center"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Magnifier at the right of the search pill; turns into × (clear) on hover when there is text. -->
+        <Style x:Key="SearchIconButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="13">
+                            <Grid>
+                                <TextBlock x:Name="Magnifier" Style="{StaticResource Glyph}" FontSize="14" Text="&#xE721;"/>
+                                <TextBlock x:Name="Clear" Style="{StaticResource Glyph}" FontSize="11" Text="&#xE894;"
+                                           Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="clear">
+                                <Setter TargetName="Magnifier" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="Clear" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Cursor" Value="Hand"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="Tag" Value="clear"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Top bar: a floating glass card -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource GlassCard}" Margin="12,12,12,4" Padding="8">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource SortButton}" Click="Sort_Click"
+                        ToolTip="{local:Tr 'Змінити порядок', 'Change order'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:Tr 'Сортування: ', 'Sort: '}" Foreground="{StaticResource TextSecondary}" FontSize="13"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="{local:Tr 'Дата', 'Date'}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SortArrow" Style="{StaticResource Glyph}" FontSize="12" Margin="8,1,0,0"
+                                   Text="&#xE74B;"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- Search pill: magnifier on the right, becomes a clear button on hover when there is text -->
+                <Border x:Name="SearchPill" DockPanel.Dock="Left" Width="280" Height="32" CornerRadius="16"
+                        Background="White" BorderThickness="1" BorderBrush="{StaticResource GlassBorder}"
+                        Cursor="IBeam">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="Search" Style="{StaticResource PillTextBox}" Margin="12,0,2,0"
+                                 TextChanged="Search_TextChanged"/>
+                        <TextBlock x:Name="SearchHint" Text="{local:Tr 'Пошук: назва, вікно, лінк', 'Search: name, window, link'}" Foreground="{StaticResource TextTertiary}"
+                                   FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <Button x:Name="SearchIcon" Grid.Column="1" Margin="0,0,3,0" Click="ClearSearch_Click">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource SearchIconButton}">
+                                    <Setter Property="IsHitTestVisible" Value="False"/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsMouseOver, ElementName=SearchPill}" Value="True"/>
+                                                <Condition Binding="{Binding Visibility, ElementName=SearchHint}" Value="Collapsed"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Tag" Value="clear"/>
+                                            <Setter Property="IsHitTestVisible" Value="True"/>
+                                            <Setter Property="ToolTip" Value="{local:Tr 'Очистити', 'Clear'}"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=Search}" Value="True">
+                                    <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
+
+                <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="12,0,0,0">
+                    <TextBlock x:Name="CountText" Style="{StaticResource ChipText}" FontSize="12"/>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <Grid>
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled"
+                          Padding="8">
+                <ItemsControl x:Name="Tiles">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid VerticalAlignment="Top" Loaded="TilesPanel_Loaded"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type local:GalleryItem}">
+                            <Button Style="{StaticResource Tile}" Click="Tile_Click"
+                                    MouseEnter="Tile_MouseEnter" MouseLeave="Tile_MouseLeave">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="{local:Tr 'Копіювати', 'Copy'}" Click="CopyItem_Click"/>
+                                        <MenuItem Header="{local:Tr 'Скопіювати лінк', 'Copy link'}" Click="CopyLinkItem_Click"
+                                                  Visibility="{Binding HasUrl, Converter={StaticResource BoolToVis}}"/>
+                                        <MenuItem Header="{local:Tr 'Видалити', 'Delete'}" Click="DeleteItem_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <StackPanel>
+                                    <Grid Margin="5,5,5,0">
+                                        <Border Height="{DynamicResource ThumbHeight}" Background="#FFE9EDF3"
+                                                local:RoundedClip.Radius="8">
+                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Top"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                        <!-- Play badge and "Відео" chip on videos -->
+                                        <Grid IsHitTestVisible="False" Visibility="{Binding IsVideo, Converter={StaticResource BoolToVis}}">
+                                            <Ellipse Width="44" Height="44" Fill="#8C1C1C1E"/>
+                                            <TextBlock Style="{StaticResource Glyph}" FontSize="16" Foreground="White"
+                                                       Margin="3,0,0,0" Text="&#xF5B0;"/>
+                                            <Border Style="{StaticResource DarkChip}" Padding="8,2" CornerRadius="9"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Style="{StaticResource Glyph}" FontSize="11" Foreground="White"
+                                                               Text="&#xE714;" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="{local:Tr 'Відео', 'Video'}" Foreground="White" FontSize="11"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                        <!-- Page link of a browser screenshot, always shown at the bottom of the preview, with a copy button -->
+                                        <Border VerticalAlignment="Bottom" Margin="6" Padding="9,0,3,0" Height="26" CornerRadius="8"
+                                                Background="{StaticResource DarkChipFill}"
+                                                Visibility="{Binding HasUrl, Converter={StaticResource BoolToVis}}">
+                                            <DockPanel LastChildFill="True">
+                                                <Button DockPanel.Dock="Right" Click="CopyLinkAction_Click" Cursor="Hand" Margin="4,0,0,0"
+                                                        ToolTip="{local:Tr 'Скопіювати лінк', 'Copy link'}">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="Bg" Background="Transparent" CornerRadius="6" Padding="7,3">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Style="{StaticResource Glyph}" FontSize="11" Foreground="White"
+                                                                               Text="&#xE8C8;" VerticalAlignment="Center"/>
+                                                                    <TextBlock Text="{local:Tr 'Копіювати', 'Copy'}" Foreground="White" FontSize="11"
+                                                                               Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bg" Property="Background" Value="{StaticResource Accent}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                                <TextBlock Style="{StaticResource Glyph}" FontSize="11" Foreground="#CCFFFFFF"
+                                                           Text="&#xE71B;" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="{Binding UrlShort}" ToolTip="{Binding Url}" Foreground="White" FontSize="11.5"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </Grid>
+                                    <!-- Name; on hover replaced by actions (same height, so the card doesn't jump) -->
+                                    <Grid Height="46">
+                                        <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                                            <Setter Property="Visibility" Value="Hidden"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <UniformGrid Rows="1" Columns="4" Margin="4,0">
+                                            <UniformGrid.Style>
+                                                <Style TargetType="UniformGrid">
+                                                    <Setter Property="Visibility" Value="Hidden"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </UniformGrid.Style>
+                                            <Button Style="{StaticResource CardAction}" Click="CopyAction_Click">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SmallGlyph}" Text="&#xE8C8;"/>
+                                                    <TextBlock Text="{local:Tr 'Скопіювати', 'Copy'}" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource CardAction}" Click="EditAction_Click">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SmallGlyph}" Text="{Binding MainActionGlyph}"/>
+                                                    <TextBlock Text="{Binding MainActionText}" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource CardAction}" Click="ShowAction_Click">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SmallGlyph}" Text="&#xE838;"/>
+                                                    <TextBlock Text="{local:Tr 'Знайти', 'Find'}" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource DeleteAction}" Click="DeleteAction_Click">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SmallGlyph}" Text="&#xE74D;"/>
+                                                    <TextBlock Text="{local:Tr 'Видалити', 'Delete'}" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </UniformGrid>
+                                    </Grid>
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <TextBlock x:Name="EmptyText" Foreground="{StaticResource TextSecondary}" FontSize="15" HorizontalAlignment="Center"
+                       VerticalAlignment="Center" Visibility="Collapsed" TextAlignment="Center"/>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -1,0 +1,239 @@
+﻿<Window x:Class="Snaphint.EditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Snaphint"
+        Title="Snaphint"
+        Icon="pack://application:,,,/Assets/Snaphint.ico"
+        Width="900" Height="650"
+        MinWidth="560" MinHeight="420"
+        WindowStartupLocation="Manual"
+        Background="{StaticResource AppBackground}"
+        FontFamily="{StaticResource UiFont}">
+    <!-- Styles and icons come from Theme.xaml. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Screenshot, scaled to fit -->
+        <Grid Grid.Row="0">
+        <Grid x:Name="Viewport" ClipToBounds="True" SizeChanged="Viewport_SizeChanged">
+            <Grid Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <!-- Soft shadow under the picture, kept off the picture itself so drawing stays fast -->
+                <Border Background="White" Effect="{StaticResource SoftShadow}"/>
+                <Grid x:Name="Surface" Cursor="Cross" ClipToBounds="True">
+                    <Image x:Name="Picture" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <local:AnnotationLayer x:Name="Layer"
+                            MouseLeftButtonDown="Layer_MouseLeftButtonDown"
+                            MouseMove="Layer_MouseMove"
+                            MouseLeftButtonUp="Layer_MouseLeftButtonUp"
+                            LostMouseCapture="Layer_LostMouseCapture"
+                            MouseLeave="Layer_MouseLeave"/>
+                    <!-- Inline editor for a text bubble; image-pixel coordinates like everything in Surface -->
+                    <Canvas x:Name="EditCanvas" IsHitTestVisible="True" Background="{x:Null}">
+                        <TextBox x:Name="BubbleEditor" Visibility="Collapsed" AcceptsReturn="True" TextWrapping="Wrap"
+                                 BorderThickness="0" Background="Transparent" Padding="0" Margin="0"
+                                 FontFamily="Segoe UI" FontSize="16" Foreground="#FF1F1F1F" CaretBrush="#FF1F1F1F"
+                                 TextChanged="BubbleEditor_TextChanged" PreviewKeyDown="BubbleEditor_PreviewKeyDown"
+                                 LostKeyboardFocus="BubbleEditor_LostKeyboardFocus" Cursor="IBeam"/>
+                    </Canvas>
+                </Grid>
+            </Grid>
+        </Grid>
+            <!-- Tool palette and the selected tool's options: moved at runtime into their own small window
+                 outside the editor's edge. The options column sits on the outer side of the palette. -->
+            <Grid x:Name="PaletteRoot" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <!-- Tool palette: moved at runtime into its own small window outside the editor's left edge. -->
+                <Border x:Name="PaletteCard" Grid.Column="1" VerticalAlignment="Top" Margin="12"
+                        Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
+                    <!-- A bit more opaque than other glass: the palette floats over any desktop, even a dark one. -->
+                    <StackPanel>
+                        <RadioButton x:Name="RectTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="{local:Tr 'Прямокутник (R)', 'Rectangle (R)'}" Checked="Tool_Checked">
+                            <!-- Icon follows the chosen option (rectangle / oval). -->
+                            <Grid>
+                                <TextBlock x:Name="RectIcon" Style="{StaticResource Glyph}" Text="&#xE739;"/>
+                                <Ellipse x:Name="OvalIcon" Width="20" Height="15" StrokeThickness="1.5" Visibility="Collapsed"
+                                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton x:Name="ArrowTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="{local:Tr 'Стрілка (A)', 'Arrow (A)'}" Checked="Tool_Checked">
+                            <!-- Icon follows the chosen option (arrow / line). -->
+                            <Grid>
+                                <TextBlock x:Name="ArrowIcon" Style="{StaticResource Glyph}" Text="&#xE8AD;"/>
+                                <Line x:Name="LineIcon" X1="2" Y1="17" X2="17" Y2="2" StrokeThickness="1.6" Visibility="Collapsed"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton x:Name="TextTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="{local:Tr 'Текст (T)', 'Text (T)'}" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;"/>
+                        </RadioButton>
+                        <RadioButton x:Name="BlurTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="{local:Tr 'Розмиття (B)', 'Blur (B)'}" Checked="Tool_Checked">
+                            <!-- Icon follows the chosen option (rectangle / brush). -->
+                            <TextBlock x:Name="BlurIcon" Style="{StaticResource Glyph}" Text="&#xE80A;"/>
+                        </RadioButton>
+
+                        <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
+
+                        <!-- Mark colour: opens the colour card beside the palette. -->
+                        <Button x:Name="ColorButton" Style="{StaticResource IconButton}" Width="40" Height="34" Margin="0"
+                                ToolTip="{local:Tr 'Колір', 'Colour'}" Click="ColorButton_Click">
+                            <Grid Width="20" Height="20">
+                                <Ellipse x:Name="ColorDotRing" Stroke="#33000000" StrokeThickness="1.5"/>
+                                <Ellipse x:Name="ColorDot" Margin="3" Fill="#FFE83E3E"/>
+                            </Grid>
+                        </Button>
+
+                        <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Width="20" Height="32" Margin="0"
+                                    ToolTip="{local:Tr 'Скасувати (Ctrl+Z)', 'Undo (Ctrl+Z)'}" Click="Undo_Click">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE7A7;"/>
+                            </Button>
+                            <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Width="20" Height="32" Margin="0"
+                                    ToolTip="{local:Tr 'Повернути (Ctrl+Y)', 'Redo (Ctrl+Y)'}" Click="Redo_Click">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE7A6;"/>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Side column on the outer side of the palette: the selected tool's options at the top,
+                     and the colour card level with the colour button while it is open. -->
+                <Grid x:Name="SideColumn" Grid.Column="0" VerticalAlignment="Top" Margin="12,12,-6,12">
+                <!-- Options of the selected tool; only the matching group is shown. -->
+                <Border x:Name="OptionsCard" VerticalAlignment="Top" HorizontalAlignment="Center"
+                        Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
+                    <StackPanel x:Name="OptionsPanel">
+                        <!-- Rectangle or oval -->
+                        <StackPanel x:Name="RectOptions">
+                            <RadioButton x:Name="RectShapeOption" GroupName="RectShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Прямокутник', 'Rectangle'}" Checked="RectShape_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE739;"/>
+                            </RadioButton>
+                            <RadioButton x:Name="OvalShapeOption" GroupName="RectShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Овал', 'Oval'}" Checked="RectShape_Checked">
+                                <Ellipse Width="17" Height="13" StrokeThickness="1.4"
+                                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </RadioButton>
+                        </StackPanel>
+
+                        <!-- Arrow or plain line -->
+                        <StackPanel x:Name="ArrowOptions">
+                            <RadioButton x:Name="ArrowShapeOption" GroupName="ArrowShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Стрілка', 'Arrow'}" Checked="ArrowShape_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE8AD;"/>
+                            </RadioButton>
+                            <RadioButton x:Name="LineShapeOption" GroupName="ArrowShape" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Лінія', 'Line'}" Checked="ArrowShape_Checked">
+                                <Line X1="1" Y1="14" X2="14" Y2="1" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </RadioButton>
+                        </StackPanel>
+
+                        <!-- Blur shape -->
+                        <StackPanel x:Name="BlurOptions">
+                            <RadioButton x:Name="BlurRectOption" GroupName="BlurMode" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Розмиття прямокутником', 'Blur with a rectangle'}" Checked="BlurMode_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE739;"/>
+                            </RadioButton>
+                            <RadioButton x:Name="BlurBrushOption" GroupName="BlurMode" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Розмиття пензлем: затисніть і малюйте', 'Blur brush: hold and paint'}" Checked="BlurMode_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE771;"/>
+                            </RadioButton>
+                        </StackPanel>
+
+                        <!-- Text size -->
+                        <StackPanel x:Name="TextOptions">
+                            <RadioButton x:Name="TextSmall" GroupName="TextSize" Style="{StaticResource OptionToggle}"
+                                         Tag="12" ToolTip="{local:Tr 'Малий текст', 'Small text'}" Checked="TextSize_Checked">
+                                <TextBlock Text="A" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </RadioButton>
+                            <RadioButton x:Name="TextMedium" GroupName="TextSize" Style="{StaticResource OptionToggle}"
+                                         Tag="16" ToolTip="{local:Tr 'Середній текст', 'Medium text'}" Checked="TextSize_Checked">
+                                <TextBlock Text="A" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </RadioButton>
+                            <RadioButton x:Name="TextLarge" GroupName="TextSize" Style="{StaticResource OptionToggle}"
+                                         Tag="22" ToolTip="{local:Tr 'Великий текст', 'Large text'}" Checked="TextSize_Checked">
+                                <TextBlock Text="A" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </RadioButton>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Colour card: opened by the colour button, placed level with it in code. -->
+                <Border x:Name="ColorCard" VerticalAlignment="Top" HorizontalAlignment="Center" Visibility="Collapsed"
+                        Style="{StaticResource GlassCard}" Background="#EBFFFFFF" Padding="5">
+                        <UniformGrid x:Name="ColorOptions" Columns="2" Width="40" HorizontalAlignment="Center">
+                            <RadioButton x:Name="ColorRed" GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FFE83E3E" Tag="#FFE83E3E" ToolTip="{local:Tr 'Червоний', 'Red'}" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FFFFB800" Tag="#FFFFB800" ToolTip="{local:Tr 'Жовтий', 'Yellow'}" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF22A35A" Tag="#FF22A35A" ToolTip="{local:Tr 'Зелений', 'Green'}" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF0A84FF" Tag="#FF0A84FF" ToolTip="{local:Tr 'Синій', 'Blue'}" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF8E44EC" Tag="#FF8E44EC" ToolTip="{local:Tr 'Фіолетовий', 'Purple'}" Checked="Color_Checked"/>
+                            <RadioButton GroupName="MarkColor" Style="{StaticResource ColorSwatch}"
+                                         Background="#FF1F1F1F" Tag="#FF1F1F1F" ToolTip="{local:Tr 'Чорний', 'Black'}" Checked="Color_Checked"/>
+                        </UniformGrid>
+                </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Toast -->
+            <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                    Style="{StaticResource DarkChip}" CornerRadius="16" Padding="16,7" Visibility="Collapsed"
+                    IsHitTestVisible="False">
+                <TextBlock x:Name="ToastText" Foreground="White" FontSize="13"/>
+            </Border>
+        </Grid>
+
+        <!-- Bottom bar: a floating glass card -->
+        <Border Grid.Row="1" Style="{StaticResource GlassCard}" Margin="12,0,12,12" Padding="6,4">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource DangerIconButton}"
+                        ToolTip="{local:Tr 'Видалити (Delete)', 'Delete (Delete)'}" Click="Delete_Click">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE74D;"/>
+                </Button>
+                <StackPanel x:Name="NavPanel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="PrevButton" Style="{StaticResource RoundButton}" ToolTip="{local:Tr 'Новіший (←)', 'Newer (←)'}" Click="Prev_Click">
+                        <TextBlock Style="{StaticResource Glyph}" FontSize="12" Text="&#xE76B;"/>
+                    </Button>
+                    <Border Style="{StaticResource Chip}" Margin="8,0" MinWidth="64">
+                        <TextBlock x:Name="Position" Style="{StaticResource ChipText}" FontSize="12.5"
+                                   Foreground="{StaticResource TextPrimary}" TextAlignment="Center"/>
+                    </Border>
+                    <Button x:Name="NextButton" Style="{StaticResource RoundButton}" ToolTip="{local:Tr 'Старіший (→)', 'Older (→)'}" Click="Next_Click">
+                        <TextBlock Style="{StaticResource Glyph}" FontSize="12" Text="&#xE76C;"/>
+                    </Button>
+                    <Border Style="{StaticResource BarSeparator}" Margin="10,8,4,8"/>
+                </StackPanel>
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Копіювати (Ctrl+C)', 'Copy (Ctrl+C)'}" Click="Copy_Click">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;"/>
+                </Button>
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Зберегти як… (Ctrl+S)', 'Save as… (Ctrl+S)'}" Click="SaveAs_Click">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE792;"/>
+                </Button>
+                <Border DockPanel.Dock="Left" Style="{StaticResource BarSeparator}"/>
+                <Border DockPanel.Dock="Left" Style="{StaticResource Chip}" Margin="2,0,6,0">
+                    <TextBlock x:Name="ZoomText" Style="{StaticResource ChipText}"/>
+                </Border>
+                <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,0,8,0">
+                    <TextBlock x:Name="FileLabel" Style="{StaticResource ChipText}"/>
+                </Border>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

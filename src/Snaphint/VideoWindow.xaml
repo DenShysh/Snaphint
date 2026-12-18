@@ -1,0 +1,78 @@
+<Window x:Class="Snaphint.VideoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Snaphint"
+        Title="Snaphint"
+        Icon="pack://application:,,,/Assets/Snaphint.ico"
+        Width="900" Height="650"
+        MinWidth="420" MinHeight="300"
+        WindowStartupLocation="Manual"
+        Background="{StaticResource AppBackground}"
+        FontFamily="{StaticResource UiFont}">
+    <!-- Same look as the screenshot editor, without the tool palette: the video plays in a loop. Styles: Theme.xaml. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Video; click (or Space) pauses and resumes -->
+        <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonUp="Video_Click" Cursor="Hand">
+            <MediaElement x:Name="Player" Margin="16" LoadedBehavior="Manual" UnloadedBehavior="Close"
+                          Stretch="Uniform" IsMuted="True" ScrubbingEnabled="True"
+                          RenderOptions.BitmapScalingMode="HighQuality"
+                          MediaOpened="Player_MediaOpened" MediaEnded="Player_MediaEnded" MediaFailed="Player_MediaFailed"/>
+            <Grid x:Name="PausedBadge" Visibility="Collapsed" IsHitTestVisible="False">
+                <Ellipse Width="64" Height="64" Fill="#8C1C1C1E"/>
+                <TextBlock Style="{StaticResource Glyph}" FontSize="24" Foreground="White" Margin="4,0,0,0" Text="&#xF5B0;"/>
+            </Grid>
+            <!-- Toast -->
+            <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                    Style="{StaticResource DarkChip}" CornerRadius="16" Padding="16,7" Visibility="Collapsed"
+                    IsHitTestVisible="False">
+                <TextBlock x:Name="ToastText" Foreground="White" FontSize="13"/>
+            </Border>
+        </Grid>
+
+        <!-- Bottom bar, as in the editor -->
+        <Border Grid.Row="1" Style="{StaticResource GlassCard}" Margin="12,0,12,12" Padding="6,4">
+            <StackPanel>
+            <!-- Timeline: click or drag to jump to any moment -->
+            <DockPanel Margin="8,2,8,0">
+                <TextBlock x:Name="PositionText" DockPanel.Dock="Left" Text="0:00.0" FontSize="11.5" MinWidth="40"
+                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="DurationText" DockPanel.Dock="Right" Text="0:00.0" FontSize="11.5" MinWidth="40"
+                           TextAlignment="Right" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                <Slider x:Name="Seek" Style="{StaticResource SeekSlider}" Margin="8,0" Minimum="0" Maximum="1"
+                        SmallChange="1" LargeChange="1"
+                        PreviewMouseMove="Seek_PreviewMouseMove" LostMouseCapture="Seek_LostMouseCapture"
+                        PreviewMouseLeftButtonDown="Seek_PreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="Seek_PreviewMouseLeftButtonUp"/>
+            </DockPanel>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource DangerIconButton}"
+                        ToolTip="{local:Tr 'Видалити (Delete)', 'Delete (Delete)'}" Click="Delete_Click">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE74D;"/>
+                </Button>
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Пауза / відтворити (пробіл). Стрілки ← →: на 1 с назад / вперед', 'Pause / play (Space). Arrows ← →: 1 s back / forward'}" Click="PlayPause_Click">
+                    <TextBlock x:Name="PlayPauseIcon" Style="{StaticResource Glyph}" Text="&#xE769;"/>
+                </Button>
+                <Border DockPanel.Dock="Left" Style="{StaticResource BarSeparator}"/>
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Копіювати файл (Ctrl+C)', 'Copy file (Ctrl+C)'}" Click="Copy_Click">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;"/>
+                </Button>
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" ToolTip="{local:Tr 'Зберегти як… (Ctrl+S)', 'Save as… (Ctrl+S)'}" Click="SaveAs_Click">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE792;"/>
+                </Button>
+                <Border DockPanel.Dock="Left" Style="{StaticResource BarSeparator}"/>
+                <Border DockPanel.Dock="Left" Style="{StaticResource Chip}" Margin="2,0,6,0">
+                    <TextBlock x:Name="InfoText" Style="{StaticResource ChipText}"/>
+                </Border>
+                <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,0,8,0">
+                    <TextBlock x:Name="FileLabel" Style="{StaticResource ChipText}"/>
+                </Border>
+            </DockPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
