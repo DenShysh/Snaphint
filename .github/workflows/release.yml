@@ -1,6 +1,7 @@
 name: Release
 
 # Push a tag like v1.1.0 (it must match <Version> in src/Snaphint/Snaphint.csproj).
+# Add release-notes/<version>.md first: it becomes the top of the release notes.
 on:
   push:
     tags: ["v*"]
@@ -67,6 +68,13 @@ jobs:
           Default hotkey: **Ctrl+Shift+Q**.
           "@
           $notes = ($notes -split "`n" | ForEach-Object { $_ -replace '^\s{10}', '' }) -join "`n"
+          # "Що нового / What's new" goes first: bazhanka.app shows it in «Оновлення». See release-notes/README.md.
+          $whatsNew = "release-notes/$v.md"
+          if (-not (Test-Path $whatsNew)) {
+            Write-Error "Missing $whatsNew (the Що нового / What's new sections for this release)"
+            exit 1
+          }
+          $notes = (Get-Content $whatsNew -Raw -Encoding utf8).Trim() + "`n`n" + $notes
           Set-Content release-notes.md $notes -Encoding utf8
           # Same installer under a fixed name, so this link always gives the newest one:
           # https://github.com/DenShysh/Snaphint/releases/latest/download/Snaphint-Setup.exe
