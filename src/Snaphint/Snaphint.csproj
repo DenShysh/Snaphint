@@ -15,7 +15,7 @@
     <RootNamespace>Snaphint</RootNamespace>
     <!-- The one place to change the version: the installer reads it from Snaphint.exe.
          Format 1.7.NNN: every build adds 1 to the last part (1.7.000, 1.7.001…). -->
-    <Version>1.7.002</Version>
+    <Version>1.7.003</Version>
     <!-- Keep the version plain (no "+commit hash"), so the installer file name stays Snaphint-Setup-1.7.000.exe. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets\Snaphint.ico</ApplicationIcon>
@@ -42,6 +42,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\Snaphint.ico" LogicalName="Snaphint.ico" />
+    <EmbeddedResource Include="Assets\TrayLight.ico" LogicalName="TrayLight.ico" />
+    <EmbeddedResource Include="Assets\TrayDark.ico" LogicalName="TrayDark.ico" />
     <Resource Include="Assets\Snaphint.ico" />
   </ItemGroup>
 

@@ -310,9 +310,10 @@ namespace Snaphint
         {
             var menu = BuildMenu();
 
+            _trayLightTaskbar = TaskbarIsLight();
             _tray = new Forms.NotifyIcon
             {
-                Icon = LoadTrayIcon(),
+                Icon = LoadTrayIcon(_trayLightTaskbar),
                 Text = "Snaphint " + System.Diagnostics.FileVersionInfo.GetVersionInfo(Compat.ExePath).ProductVersion,
                 Visible = true,
                 ContextMenuStrip = menu,
@@ -321,13 +322,47 @@ namespace Snaphint
             {
                 if (args.Button == Forms.MouseButtons.Left) StartCapture();
             };
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         }
 
-        private static System.Drawing.Icon LoadTrayIcon()
+        // The tray gets its own simplified icon: white for a dark taskbar, dark for a light one.
+        private bool _trayLightTaskbar;
+
+        private static bool TaskbarIsLight()
         {
-            using var stream = typeof(App).Assembly.GetManifestResourceStream("Snaphint.ico");
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                return key?.GetValue("SystemUsesLightTheme") is int v && v == 1;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static System.Drawing.Icon LoadTrayIcon(bool lightTaskbar)
+        {
+            var name = lightTaskbar ? "TrayDark.ico" : "TrayLight.ico";
+            using var stream = typeof(App).Assembly.GetManifestResourceStream(name)
+                ?? typeof(App).Assembly.GetManifestResourceStream("Snaphint.ico");
             if (stream == null) return System.Drawing.SystemIcons.Application;
             return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+        }
+
+        private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_tray == null) return;
+                var light = TaskbarIsLight();
+                if (light == _trayLightTaskbar) return;
+                _trayLightTaskbar = light;
+                var old = _tray.Icon;
+                _tray.Icon = LoadTrayIcon(light);
+                old?.Dispose();
+            }));
         }
 
         private void StartCapture()
@@ -416,9 +451,11 @@ namespace Snaphint
         {
             _recording?.Stop();
             _hotkey?.Dispose();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             if (_tray != null)
             {
                 _tray.Visible = false;
+                _tray.Icon?.Dispose();
                 _tray.Dispose();
             }
             _singleInstance?.Dispose();
