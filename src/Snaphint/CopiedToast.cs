@@ -13,21 +13,23 @@ namespace Snaphint
 {
     /// <summary>
     /// A short click-through notification at the bottom centre of a monitor:
-    /// visible for 2 seconds, then fades out. Only one at a time.
+    /// visible for 2 seconds (or the given time), then fades out. Only one at a time.
     /// </summary>
     public static class CopiedToast
     {
         private static Window? s_current;
 
         /// <param name="error">Shows a red «!» instead of the check mark.</param>
-        public static void Show(string text, Forms.Screen screen, bool error = false)
+        /// <param name="info">Shows an «i» instead of the check mark (hints, not results).</param>
+        /// <param name="duration">Total time on screen, fade included; 2.2 s when not given.</param>
+        public static void Show(string text, Forms.Screen screen, bool error = false, bool info = false, TimeSpan? duration = null)
         {
             s_current?.Close();
 
             // Segoe Fluent Icons glyph: CheckMark in the accent colour, or a red Error badge.
             var check = new TextBlock
             {
-                Text = error ? "\uE783" : "\uE73E",
+                Text = error ? "\uE783" : info ? "\uE946" : "\uE73E",
                 Style = (Style)Application.Current.FindResource("Glyph"),
                 FontSize = 16,
                 Foreground = (Brush)Application.Current.FindResource(error ? "Danger" : "Accent"),
@@ -89,11 +91,13 @@ namespace Snaphint
             s_current = window;
             window.Show();
 
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            var fadeTime = TimeSpan.FromMilliseconds(200);
+            var total = duration ?? TimeSpan.FromSeconds(2) + fadeTime;
+            var timer = new DispatcherTimer { Interval = total > fadeTime ? total - fadeTime : TimeSpan.Zero };
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
-                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(200));
+                var fade = new DoubleAnimation(1, 0, fadeTime);
                 fade.Completed += (_, _) => window.Close();
                 window.BeginAnimation(UIElement.OpacityProperty, fade);
             };

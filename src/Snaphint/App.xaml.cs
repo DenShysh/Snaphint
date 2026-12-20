@@ -81,9 +81,11 @@ namespace Snaphint
             }
             else
             {
-                _tray!.ShowBalloonTip(3000, "Snaphint",
+                // Our own toast, not a tray balloon: Windows ignores the balloon timeout and keeps it ~5 s.
+                CopiedToast.Show(
                     Loc.S($"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео.",
-                          $"Press {_settings.HotkeyText} to take a screenshot or record a video."), Forms.ToolTipIcon.Info);
+                          $"Press {_settings.HotkeyText} to take a screenshot or record a video."),
+                    Forms.Screen.PrimaryScreen, info: true, duration: TimeSpan.FromSeconds(1.5));
             }
         }
 

@@ -15,7 +15,7 @@
     <RootNamespace>Snaphint</RootNamespace>
     <!-- The one place to change the version: the installer reads it from Snaphint.exe.
          Format 1.7.NNN: every build adds 1 to the last part (1.7.000, 1.7.001…). -->
-    <Version>1.7.004</Version>
+    <Version>1.7.005</Version>
     <!-- Keep the version plain (no "+commit hash"), so the installer file name stays Snaphint-Setup-1.7.000.exe. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets\Snaphint.ico</ApplicationIcon>
