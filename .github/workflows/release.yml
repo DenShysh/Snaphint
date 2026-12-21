@@ -59,11 +59,13 @@ jobs:
 
           Lightweight screenshot tool for QA: capture an area, mark it up (rectangles, arrows, blur, text bubbles), copy it into your bug report.
 
-          **Download:** ``Snaphint-Setup-$v.exe`` below (``Snaphint-Setup.exe`` is the same file under a fixed name, for direct links; ``BugShot-Setup.exe`` too, so links made before the rename keep working). It installs for the current user, no administrator rights needed.
+          **Download:** ``Snaphint-Setup-$v.exe`` below (``Snaphint-Setup.exe`` is the same file under a fixed name, for direct links). It installs for the current user, no administrator rights needed.
+
+          **Portable:** ``Snaphint-Portable.exe`` (always the newest version) runs without installing: just start it. Screenshots go to a ``Screenshots`` folder next to the exe (or ``Pictures\Snaphint`` if that folder is read-only); settings are kept in ``%APPDATA%\Snaphint``.
 
           **Requirements:** Windows 10 (1903+) or Windows 11, x64 / x86 / ARM64. Uses .NET Framework 4.8, which is built into Windows, so nothing else to install.
 
-          **Note:** the installer isn't code-signed yet. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+          **Note:** the installer and the portable exe aren't code-signed yet. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 
           Default hotkey: **Ctrl+Shift+Q**.
           "@
@@ -78,7 +80,9 @@ jobs:
           Set-Content release-notes.md $notes -Encoding utf8
           # Same installer under a fixed name, so this link always gives the newest one:
           # https://github.com/DenShysh/Snaphint/releases/latest/download/Snaphint-Setup.exe
-          # BugShot-Setup.exe is the same file under the app's old name, so links made before the rename keep working.
           Copy-Item "installer/Output/Snaphint-Setup-$v.exe" "installer/Output/Snaphint-Setup.exe"
-          Copy-Item "installer/Output/Snaphint-Setup-$v.exe" "installer/Output/BugShot-Setup.exe"
-          gh release create "$env:GITHUB_REF_NAME" "installer/Output/Snaphint-Setup-$v.exe" "installer/Output/Snaphint-Setup.exe" "installer/Output/BugShot-Setup.exe" --title "Snaphint $v" --notes-file release-notes.md
+          # The portable version: the same Snaphint.exe the installer ships, run without installing.
+          # No version in its name, so this link always gives the newest one (the site's button uses it):
+          # https://github.com/DenShysh/Snaphint/releases/latest/download/Snaphint-Portable.exe
+          Copy-Item "publish/Snaphint.exe" "installer/Output/Snaphint-Portable.exe"
+          gh release create "$env:GITHUB_REF_NAME" "installer/Output/Snaphint-Portable.exe" "installer/Output/Snaphint-Setup-$v.exe" "installer/Output/Snaphint-Setup.exe" --title "Snaphint $v" --notes-file release-notes.md

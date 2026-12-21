@@ -22,7 +22,9 @@ Formerly called BugShot. Updating from BugShot keeps your settings, screenshots 
 
 Download `Snaphint-Setup-<version>.exe` from [Releases](../../releases) and run it. It installs for the current user into `%LOCALAPPDATA%\Programs\Snaphint`; no administrator rights are needed.
 
-The installer isn't code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
+Or take the portable `Snaphint-Portable.exe` and just run it, no install. Screenshots go to a `Screenshots` folder next to the exe (or `Pictures\Snaphint` if that folder is read-only); settings are in `%APPDATA%\Snaphint`.
+
+The installer and the portable exe aren't code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
 
 Requirements: Windows 10 (1903 or later) or Windows 11; x64, x86 or ARM64.
 
@@ -79,7 +81,9 @@ Releases are built by GitHub Actions: push a tag `v<version>` that matches `<Ver
 
 Завантажте `Snaphint-Setup-<версія>.exe` з [Releases](../../releases) і запустіть. Програма ставиться для поточного користувача в `%LOCALAPPDATA%\Programs\Snaphint`, права адміністратора не потрібні.
 
-Інсталятор поки не підписаний, тому Windows SmartScreen може показати «Windows захистив ваш ПК». Натисніть **Докладніше → Усе одно запустити**.
+Або візьміть портативну `Snaphint-Portable.exe` і просто запустіть, без встановлення. Знімки зберігаються в папці `Screenshots` поруч з exe (або в `Зображення\Snaphint`, якщо туди не можна писати); налаштування в `%APPDATA%\Snaphint`.
+
+Інсталятор і портативна версія поки не підписані, тому Windows SmartScreen може показати «Windows захистив ваш ПК». Натисніть **Докладніше → Усе одно запустити**.
 
 Вимоги: Windows 10 (1903 або новіша) чи Windows 11; x64, x86 або ARM64.
 
