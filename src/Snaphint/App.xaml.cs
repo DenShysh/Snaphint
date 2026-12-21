@@ -82,10 +82,22 @@ namespace Snaphint
             else
             {
                 // Our own toast, not a tray balloon: Windows ignores the balloon timeout and keeps it ~5 s.
-                CopiedToast.Show(
-                    Loc.S($"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео.",
-                          $"Press {_settings.HotkeyText} to take a screenshot or record a video."),
-                    Forms.Screen.PrimaryScreen, info: true, duration: TimeSpan.FromSeconds(1.5));
+                // Shown once startup is over and the app is idle, so it is not created mid-startup.
+                var hint = Loc.S($"Натисніть {_settings.HotkeyText}, щоб зробити знімок або записати відео.",
+                                 $"Press {_settings.HotkeyText} to take a screenshot or record a video.");
+                Log.Write("startup: hint queued");
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        CopiedToast.Show(hint, Forms.Screen.PrimaryScreen, info: true,
+                            duration: TimeSpan.FromSeconds(1.5), trace: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("startup hint failed: " + ex);
+                    }
+                }));
             }
         }
 

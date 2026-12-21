@@ -22,7 +22,7 @@ namespace Snaphint
         /// <param name="error">Shows a red «!» instead of the check mark.</param>
         /// <param name="info">Shows an «i» instead of the check mark (hints, not results).</param>
         /// <param name="duration">Total time on screen, fade included; 2.2 s when not given.</param>
-        public static void Show(string text, Forms.Screen screen, bool error = false, bool info = false, TimeSpan? duration = null)
+        public static void Show(string text, Forms.Screen screen, bool error = false, bool info = false, TimeSpan? duration = null, bool trace = false)
         {
             s_current?.Close();
 
@@ -78,10 +78,30 @@ namespace Snaphint
                 int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
                 SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
             };
+            var fadeTime = TimeSpan.FromMilliseconds(200);
+            var total = duration ?? TimeSpan.FromSeconds(2) + fadeTime;
+            var shownAt = DateTime.Now;
+            // The countdown starts only once the toast is really on screen: a slow first render
+            // (cold start) must not eat its whole display time.
             window.ContentRendered += (_, _) =>
             {
                 Place(window, screen);
                 window.Opacity = 1;
+                if (trace)
+                {
+                    var wa = screen.WorkingArea;
+                    Log.Write($"toast rendered after {(DateTime.Now - shownAt).TotalMilliseconds:0} ms at {window.Left:0},{window.Top:0} " +
+                              $"{window.ActualWidth:0}x{window.ActualHeight:0}; work area {wa.Left},{wa.Top} {wa.Width}x{wa.Height}");
+                }
+                var timer = new DispatcherTimer { Interval = total > fadeTime ? total - fadeTime : TimeSpan.Zero };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    var fade = new DoubleAnimation(1, 0, fadeTime);
+                    fade.Completed += (_, _) => window.Close();
+                    window.BeginAnimation(UIElement.OpacityProperty, fade);
+                };
+                timer.Start();
             };
             window.Closed += (_, _) =>
             {
@@ -90,18 +110,7 @@ namespace Snaphint
 
             s_current = window;
             window.Show();
-
-            var fadeTime = TimeSpan.FromMilliseconds(200);
-            var total = duration ?? TimeSpan.FromSeconds(2) + fadeTime;
-            var timer = new DispatcherTimer { Interval = total > fadeTime ? total - fadeTime : TimeSpan.Zero };
-            timer.Tick += (_, _) =>
-            {
-                timer.Stop();
-                var fade = new DoubleAnimation(1, 0, fadeTime);
-                fade.Completed += (_, _) => window.Close();
-                window.BeginAnimation(UIElement.OpacityProperty, fade);
-            };
-            timer.Start();
+            if (trace) Log.Write("toast shown: " + text);
         }
 
         /// <summary>Bottom centre of the work area, 24 px above the taskbar, in device pixels.</summary>
