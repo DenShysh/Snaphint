@@ -15,7 +15,7 @@
     <RootNamespace>Snaphint</RootNamespace>
     <!-- The one place to change the version: the installer reads it from Snaphint.exe.
          Format 1.7.NNN: every build adds 1 to the last part (1.7.000, 1.7.001…). -->
-    <Version>1.7.006</Version>
+    <Version>1.7.007</Version>
     <!-- Keep the version plain (no "+commit hash"), so the installer file name stays Snaphint-Setup-1.7.000.exe. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets\Snaphint.ico</ApplicationIcon>
@@ -38,6 +38,11 @@
     <!-- Browser address bar for the page URL (part of .NET Framework, nothing shipped). -->
     <Reference Include="UIAutomationClient" />
     <Reference Include="UIAutomationTypes" />
+    <!-- WinRT metadata for the Store (MSIX) build: autostart via StartupTask (see Packaged.cs).
+         Resolved from Windows at run time; nothing is copied next to the exe. -->
+    <Reference Include="Windows.Foundation"><HintPath>$(WINDIR)\System32\WinMetadata\Windows.Foundation.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.ApplicationModel"><HintPath>$(WINDIR)\System32\WinMetadata\Windows.ApplicationModel.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Storage"><HintPath>$(WINDIR)\System32\WinMetadata\Windows.Storage.winmd</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
   <ItemGroup>

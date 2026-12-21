@@ -52,8 +52,11 @@ namespace Snaphint
 
             _settings = Settings.Load();
             Loc.Apply(_settings.Language);
-            MoveOldAutostart();
-            RefreshAutostartPath();
+            if (!Packaged.IsPackaged)
+            {
+                MoveOldAutostart();
+                RefreshAutostartPath();
+            }
             _gallery = new Gallery(Gallery.ResolveFolder(_settings.ScreenshotsFolder, out bool usedFallback));
             if (string.IsNullOrWhiteSpace(_settings.ScreenshotsFolder)) Migration.MoveScreenshots(_gallery.Folder);
             CreateTray();
@@ -208,6 +211,7 @@ namespace Snaphint
 
         private static bool IsAutostartEnabled()
         {
+            if (Packaged.IsPackaged) return Packaged.StartupEnabled;
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey);
             return key?.GetValue(RunValue) is string;
         }
@@ -246,6 +250,24 @@ namespace Snaphint
 
         private void ToggleAutostart()
         {
+            if (Packaged.IsPackaged)
+            {
+                // Store build: the package's StartupTask. Windows refuses to re-enable it once the user
+                // turned it off in Settings → Startup apps; then only Settings can turn it back on.
+                bool ok;
+                try { ok = Packaged.SetStartup(!IsAutostartEnabled()); }
+                catch { ok = false; }
+                if (!ok && MessageBox.Show(
+                        Loc.S("Windows не дозволяє Snaphint вмикати автозапуск самостійно (його вимкнено в налаштуваннях). Відкрити «Параметри → Програми → Автозавантаження»?",
+                              "Windows doesn't let Snaphint turn autostart on by itself (it was turned off in Settings). Open Settings → Apps → Startup?"),
+                        "Snaphint", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                {
+                    try { System.Diagnostics.Process.Start("ms-settings:startupapps"); }
+                    catch { /* Settings unavailable */ }
+                }
+                _autostartItem!.Checked = IsAutostartEnabled();
+                return;
+            }
             try
             {
                 using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);

@@ -39,7 +39,8 @@ namespace Snaphint
         {
             usedFallback = false;
             if (!string.IsNullOrWhiteSpace(chosen)) return chosen!;
-            if (CanWrite(ExeFolder)) return ExeFolder;
+            // The Store (MSIX) install folder is read-only: go straight to Pictures.
+            if (!Packaged.IsPackaged && CanWrite(ExeFolder)) return ExeFolder;
             usedFallback = true;
             return PicturesFolder;
         }
