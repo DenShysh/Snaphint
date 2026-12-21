@@ -310,7 +310,7 @@ namespace Snaphint
                 Checked = IsAutostartEnabled(),
             };
             settings.DropDownItems.Add(_autostartItem);
-            _fpsItem = new Forms.ToolStripMenuItem(Loc.S("Відео 60 кадрів/с (плавніше, файл більший)", "Video at 60 fps (smoother, bigger file)"),
+            _fpsItem = new Forms.ToolStripMenuItem(Loc.S("Відео 60 кадрів/с", "Video at 60 fps"),
                 MenuIcons.Get("\uE714"), (_, _) => ToggleVideoFps())
             {
                 Checked = _settings.VideoFps == 60,
