@@ -1,0 +1,16 @@
+УКРАЇНСЬКОЮ
+
+1. Перетягніть Snaphint у теку Applications («Програми») і запустіть його звідти.
+2. Snaphint не підписаний сертифікатом Apple, тому перший запуск macOS заблокує. Закрийте повідомлення, відкрийте «Системні параметри» → «Приватність і безпека», прокрутіть униз і натисніть «Усе одно відкрити».
+3. Натисніть Control+Shift+Q і дозвольте запис екрана, коли macOS попросить.
+
+Значок Snaphint з'явиться в меню-барі вгорі екрана.
+
+
+ENGLISH
+
+1. Drag Snaphint to the Applications folder and open it from there.
+2. Snaphint isn't signed with an Apple certificate, so macOS blocks the first start. Close the message, open System Settings → Privacy & Security, scroll down and click Open Anyway.
+3. Press Control+Shift+Q and allow screen recording when macOS asks.
+
+The Snaphint icon appears in the menu bar at the top of the screen.
