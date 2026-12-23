@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 
 /// Direction and strength of the scrolling that is going on.
 struct ScrollMeter {
@@ -31,55 +32,21 @@ struct ScrollMeter {
 }
 
 /// Mouse with a pulsing wheel and an arrow the way of the scrolling, longer and bigger when it is stronger.
-/// At the right edge, half way up; for sideways scrolling at the bottom, in the middle.
-final class ScrollMarkView: NSView {
-    static let opacity: Float = 0.7
-    static let yellow = NSColor(srgbRed: 1, green: 0xB5 / 255, blue: 0, alpha: 1)
+/// At the right edge, half way up; for sideways scrolling at the bottom, in the middle. Origin at the bottom left.
+struct ScrollMark {
+    static let opacity: CGFloat = 0.7
+    static let yellow = CGColor(srgbRed: 1, green: 0xB5 / 255, blue: 0, alpha: 1)
     private static let mouse = CGSize(width: 24, height: 38), gap: CGFloat = 8, shortest: CGFloat = 36, longest: CGFloat = 120
 
-    private let mark = CALayer()
-    private let arrow = CAShapeLayer(), body = CAShapeLayer(), glow = CAShapeLayer(), wheel = CAShapeLayer()
+    private let position: CGPoint, scale: CGFloat, arrow: CGPath, pulse: CGFloat
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        mark.opacity = Self.opacity
-        mark.isHidden = true
-        arrow.fillColor = Self.yellow.cgColor
-        let half = Self.mouse.width / 2
-        body.path = CGPath(roundedRect: CGRect(x: -half, y: -Self.mouse.height / 2, width: Self.mouse.width, height: Self.mouse.height),
-                           cornerWidth: half, cornerHeight: half, transform: nil)
-        body.fillColor = .white
-        body.strokeColor = NSColor(white: 0.27, alpha: 1).cgColor
-        body.lineWidth = 2
-        glow.path = CGPath(roundedRect: CGRect(x: -5, y: 0, width: 10, height: 16), cornerWidth: 5, cornerHeight: 5, transform: nil)
-        glow.fillColor = Self.yellow.withAlphaComponent(0.4).cgColor
-        wheel.path = CGPath(roundedRect: CGRect(x: -2.5, y: 2, width: 5, height: 12), cornerWidth: 2.5, cornerHeight: 2.5, transform: nil)
-        [arrow, body, glow, wheel].forEach(mark.addSublayer)
-        layer?.addSublayer(mark)
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    var isShown: Bool { !mark.isHidden }
-
-    /// Where the arrow is, for tests.
-    var arrowBox: CGRect { arrow.path.map { $0.boundingBox.applying(mark.affineTransform()).offsetBy(dx: mark.position.x, dy: mark.position.y) } ?? .null }
-
-    func show(_ meter: ScrollMeter, at time: Double) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        mark.isHidden = !meter.isOn(at: time)
-        guard isShown else { return }
-
+    /// - Parameter area: size of the recorded area in points.
+    init(_ meter: ScrollMeter, in area: CGSize, at time: Double) {
         let sideways = meter.direction == .left || meter.direction == .right
-        let w = bounds.width, h = bounds.height
+        let w = area.width, h = area.height
         // Whole mark smaller in a very small area.
-        let scale = min(1, sideways ? w / 130 : h / 140, sideways ? h / 60 : w / 70)
-        mark.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
-        mark.contentsScale = window?.backingScaleFactor ?? 2
-        mark.position = sideways ? CGPoint(x: w / 2, y: 34 * scale) : CGPoint(x: w - 32 * scale, y: h / 2)
+        scale = min(1, sideways ? w / 130 : h / 140, sideways ? h / 60 : w / 70)
+        position = sideways ? CGPoint(x: w / 2, y: 34 * scale) : CGPoint(x: w - 32 * scale, y: h / 2)
 
         let from = (sideways ? Self.mouse.width : Self.mouse.height) / 2 + Self.gap
         let room = (sideways ? w : h) / 2 / scale - from - 4
@@ -90,10 +57,111 @@ final class ScrollMarkView: NSView {
         case .left: CGVector(dx: -1, dy: 0)
         case .right: CGVector(dx: 1, dy: 0)
         }
-        arrow.path = MarkRenderer.arrow(CGPoint(x: way.dx * from, y: way.dy * from), CGPoint(x: way.dx * to, y: way.dy * to))
+        arrow = MarkRenderer.arrow(CGPoint(x: way.dx * from, y: way.dy * from), CGPoint(x: way.dx * to, y: way.dy * to))
+        pulse = CGFloat(0.5 - 0.5 * cos(time * 2 * .pi * 2)) // twice a second
+    }
 
-        let pulse = CGFloat(0.5 - 0.5 * cos(time * 2 * .pi * 2)) // twice a second
-        wheel.fillColor = NSColor(white: 0.27, alpha: 1).blended(withFraction: pulse, of: Self.yellow)?.cgColor
-        glow.opacity = Float(pulse)
+    private func placed(_ r: CGRect) -> CGRect {
+        CGRect(x: position.x + r.minX * scale, y: position.y + r.minY * scale, width: r.width * scale, height: r.height * scale)
+    }
+
+    var arrowBox: CGRect { placed(arrow.boundingBox) }
+
+    /// Everything that is drawn.
+    var box: CGRect {
+        let mouse = CGRect(x: -Self.mouse.width / 2, y: -Self.mouse.height / 2, width: Self.mouse.width, height: Self.mouse.height)
+        return placed(arrow.boundingBox.union(mouse).insetBy(dx: -2, dy: -2))
+    }
+
+    func draw(in c: CGContext) {
+        c.saveGState()
+        defer { c.restoreGState() }
+        c.translateBy(x: position.x, y: position.y)
+        c.scaleBy(x: scale, y: scale)
+        c.setAlpha(Self.opacity)
+        c.beginTransparencyLayer(auxiliaryInfo: nil) // see-through as a whole, not part by part
+        func pill(_ r: CGRect, _ fill: CGColor) {
+            c.setFillColor(fill)
+            c.addPath(CGPath(roundedRect: r, cornerWidth: r.width / 2, cornerHeight: r.width / 2, transform: nil))
+        }
+        c.setFillColor(Self.yellow)
+        c.addPath(arrow)
+        c.fillPath()
+        let grey: CGFloat = 0.27
+        c.setStrokeColor(CGColor(srgbRed: grey, green: grey, blue: grey, alpha: 1))
+        c.setLineWidth(2)
+        pill(CGRect(x: -Self.mouse.width / 2, y: -Self.mouse.height / 2, width: Self.mouse.width, height: Self.mouse.height),
+             CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        c.drawPath(using: .fillStroke)
+        pill(CGRect(x: -5, y: 0, width: 10, height: 16), Self.yellow.copy(alpha: 0.4 * pulse)!)
+        c.fillPath()
+        func mix(_ to: CGFloat) -> CGFloat { grey + (to - grey) * pulse }
+        pill(CGRect(x: -2.5, y: 2, width: 5, height: 12), CGColor(srgbRed: mix(1), green: mix(0xB5 / 255), blue: mix(0), alpha: 1))
+        c.fillPath()
+        c.endTransparencyLayer()
+    }
+}
+
+/// What to draw into the video: never shown on the screen.
+struct VideoMarks {
+    /// The mouse while a button is down: points inside the recorded area, origin at the bottom left.
+    var click: CGPoint?
+    var scroll = ScrollMeter()
+
+    func isOn(at time: Double) -> Bool { click != nil || scroll.isOn(at: time) }
+}
+
+/// Puts the marks into copies of video frames. Calls must come from one queue.
+final class MarkPainter {
+    private static let radius: CGFloat = 18
+    private let area: CGSize, width: Int, height: Int
+    private let scale: CGFloat // pixels per point
+    // Plain numbers in, plain numbers out: a frame with a mark keeps the colours of the frames without.
+    private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false])
+    private var pool: CVPixelBufferPool?
+    private lazy var disc: CIImage? = picture(CGRect(x: 0, y: 0, width: Self.radius * 2, height: Self.radius * 2)) {
+        $0.setFillColor(CGColor(srgbRed: 1, green: 0xD0 / 255, blue: 0x20 / 255, alpha: 0.45))
+        $0.fillEllipse(in: CGRect(x: 0, y: 0, width: Self.radius * 2, height: Self.radius * 2))
+    }
+
+    /// - Parameters: area: in points; width, height: of the video in pixels.
+    init(area: CGSize, width: Int, height: Int) {
+        self.area = area
+        self.width = width
+        self.height = height
+        scale = CGFloat(width) / area.width
+        CVPixelBufferPoolCreate(nil, nil, [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height, kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
+        ] as CFDictionary, &pool)
+    }
+
+    /// Draws part of the area, in points, into a picture in video pixels.
+    private func picture(_ box: CGRect, _ draw: (CGContext) -> Void) -> CIImage? {
+        let pixels = CGRect(x: box.minX * scale, y: box.minY * scale, width: box.width * scale, height: box.height * scale).integral
+        guard let c = CGContext(data: nil, width: Int(pixels.width), height: Int(pixels.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.translateBy(x: -pixels.minX, y: -pixels.minY)
+        c.scaleBy(x: scale, y: scale)
+        draw(c)
+        return c.makeImage().map { CIImage(cgImage: $0, options: [.colorSpace: NSNull()]).transformed(by: CGAffineTransform(translationX: pixels.minX, y: pixels.minY)) }
+    }
+
+    /// The frame itself when there is nothing to draw.
+    func paint(_ marks: VideoMarks, on frame: CVPixelBuffer, at time: Double) -> CVPixelBuffer {
+        guard marks.isOn(at: time), let pool else { return frame }
+        var image = CIImage(cvPixelBuffer: frame, options: [.colorSpace: NSNull()])
+        if marks.scroll.isOn(at: time) {
+            let mark = ScrollMark(marks.scroll, in: area, at: time)
+            if let picture = picture(mark.box, mark.draw) { image = picture.composited(over: image) }
+        }
+        if let click = marks.click, let disc {
+            image = disc.transformed(by: CGAffineTransform(translationX: ((click.x - Self.radius) * scale).rounded(), y: ((click.y - Self.radius) * scale).rounded())).composited(over: image)
+        }
+        var out: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let out else { return frame }
+        CVBufferPropagateAttachments(frame, out)
+        context.render(image, to: out, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
+        return out
     }
 }

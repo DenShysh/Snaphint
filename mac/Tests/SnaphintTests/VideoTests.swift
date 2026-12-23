@@ -79,17 +79,19 @@ final class VideoTests: XCTestCase {
         XCTAssertEqual(meter.direction, .left)
     }
 
-    func testScrollMark() throws {
-        func mark(_ dx: CGFloat, _ dy: CGFloat, _ size: NSSize) -> ScrollMarkView {
-            var meter = ScrollMeter()
-            for i in 0..<30 { meter.add(dx: dx, dy: dy, at: 10 + Double(i) / 60) }
-            let view = ScrollMarkView(frame: NSRect(origin: .zero, size: size))
-            view.show(meter, at: 10.75)
-            XCTAssertTrue(view.isShown)
-            XCTAssertTrue(view.bounds.contains(view.arrowBox), "\(size) \(view.arrowBox)")
-            return view
+    private func meter(_ dx: CGFloat, _ dy: CGFloat, from time: Double = 10) -> ScrollMeter {
+        var meter = ScrollMeter()
+        for i in 0..<30 { meter.add(dx: dx, dy: dy, at: time + Double(i) / 60) }
+        return meter
+    }
+
+    func testScrollMark() {
+        func mark(_ dx: CGFloat, _ dy: CGFloat, _ size: CGSize) -> ScrollMark {
+            let mark = ScrollMark(meter(dx, dy), in: size, at: 10.75)
+            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(mark.arrowBox), "\(size) \(mark.arrowBox)")
+            return mark
         }
-        let size = NSSize(width: 250, height: 320)
+        let size = CGSize(width: 250, height: 320)
         let weak = mark(0, 2, size), strong = mark(0, 60, size), down = mark(0, -60, size), left = mark(20, 0, size), right = mark(-60, 0, size)
         XCTAssertGreaterThan(strong.arrowBox.height, weak.arrowBox.height * 2)
         XCTAssertGreaterThan(strong.arrowBox.width, weak.arrowBox.width * 1.5)
@@ -99,29 +101,98 @@ final class VideoTests: XCTestCase {
         XCTAssertLessThan(left.arrowBox.maxX, 125)
         XCTAssertGreaterThan(right.arrowBox.minX, 125)
         XCTAssertLessThan(right.arrowBox.maxY, 80) // bottom
-        for small in [NSSize(width: 30, height: 30), NSSize(width: 400, height: 40), NSSize(width: 40, height: 400)] {
+        for small in [CGSize(width: 30, height: 30), CGSize(width: 400, height: 40), CGSize(width: 40, height: 400)] {
             _ = mark(0, 60, small)
             _ = mark(60, 0, small)
         }
-        var idle = ScrollMeter()
-        idle.add(dx: 0, dy: 5, at: 1)
-        weak.show(idle, at: 1.6)
-        XCTAssertFalse(weak.isShown)
-        weak.show(idle, at: 1.1)
+    }
 
-        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
-        let views = [weak, strong, down, left, right], c = CGContext(data: nil, width: 1300 * 2, height: 640, bitsPerComponent: 8, bytesPerRow: 0,
-                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        c.scaleBy(x: 2, y: 2)
-        for (i, view) in views.enumerated() {
-            c.setFillColor(CGColor(gray: i % 2 == 0 ? 1 : 0.12, alpha: 1))
-            c.fill(CGRect(x: i * 260, y: 0, width: 250, height: 320))
-            c.saveGState()
-            c.translateBy(x: CGFloat(i * 260), y: 0)
-            view.layer!.render(in: c)
-            c.restoreGState()
+    /// As the screen capture delivers them: video-range YCbCr, tagged BT.709.
+    private func frame(_ w: Int, _ h: Int) -> CVPixelBuffer {
+        var out: CVPixelBuffer?
+        CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &out)
+        let b = out!
+        CVBufferSetAttachment(b, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(b, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(b, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+        CVPixelBufferLockBaseAddress(b, [])
+        for y in 0..<h { memset(CVPixelBufferGetBaseAddressOfPlane(b, 0)! + y * CVPixelBufferGetBytesPerRowOfPlane(b, 0), Int32(40 + 160 * y / h), w) }
+        for y in 0..<h / 2 {
+            let row = (CVPixelBufferGetBaseAddressOfPlane(b, 1)! + y * CVPixelBufferGetBytesPerRowOfPlane(b, 1)).assumingMemoryBound(to: UInt8.self)
+            for x in 0..<w / 2 { row[x * 2] = 122; row[x * 2 + 1] = 134 }
         }
-        try Library.png(c.makeImage()!, scale: 2).write(to: URL(fileURLWithPath: dir).appendingPathComponent("scroll.png"))
+        CVPixelBufferUnlockBaseAddress(b, [])
+        return b
+    }
+
+    private func pixel(_ b: CVPixelBuffer, _ x: Int, _ y: Int) -> [Int] {
+        CVPixelBufferLockBaseAddress(b, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+        let luma = (CVPixelBufferGetBaseAddressOfPlane(b, 0)! + y * CVPixelBufferGetBytesPerRowOfPlane(b, 0)).assumingMemoryBound(to: UInt8.self)
+        let chroma = (CVPixelBufferGetBaseAddressOfPlane(b, 1)! + y / 2 * CVPixelBufferGetBytesPerRowOfPlane(b, 1)).assumingMemoryBound(to: UInt8.self)
+        return [Int(luma[x]), Int(chroma[x / 2 * 2]), Int(chroma[x / 2 * 2 + 1])]
+    }
+
+    /// The page stands still: the marks must move over it all the same, and go away.
+    func testMarksOverAStillPicture() async throws {
+        let recorder = try VideoRecorder(display: 1, area: CGRect(x: 0, y: 0, width: 200, height: 150), scale: 2, fps: 30, maxSeconds: 8)
+        let still = frame(400, 300)
+        recorder.begin()
+        recorder.queue.sync { recorder.receive(still, at: CMClockGetTime(CMClockGetHostTimeClock())) }
+        try await Task.sleep(nanoseconds: 400_000_000)
+        recorder.show(VideoMarks(click: CGPoint(x: 50, y: 75)))
+        try await Task.sleep(nanoseconds: 600_000_000)
+        recorder.show(VideoMarks())
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let url = try await recorder.finish()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let asset = AVURLAsset(url: url), reader = try AVAssetReader(asset: asset)
+        let track = try await asset.loadTracks(withMediaType: .video)[0]
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+        reader.add(output)
+        reader.startReading()
+        var on: [Double] = [], last = false
+        while let sample = output.copyNextSampleBuffer() {
+            guard let picture = sample.imageBuffer else { continue }
+            last = pixel(picture, 100, 150)[1] < 110
+            if last { on.append(sample.presentationTimeStamp.seconds) }
+        }
+        print("MARKED \(on.count) frames, \(on.first ?? 0) to \(on.last ?? 0)")
+        XCTAssertGreaterThan(on.count, 12)
+        XCTAssertEqual(on.first ?? 0, 0.4, accuracy: 0.15)
+        XCTAssertEqual(on.last ?? 0, 1, accuracy: 0.15)
+        XCTAssertFalse(last)
+    }
+
+    func testMarksArePaintedIntoFrames() throws {
+        let w = 800, h = 600, painter = MarkPainter(area: CGSize(width: 400, height: 300), width: w, height: h), source = frame(w, h)
+        XCTAssertTrue(painter.paint(VideoMarks(), on: source, at: 10) === source) // nothing to draw: untouched
+        let before = pixel(source, 200, 150)
+        let out = painter.paint(VideoMarks(click: CGPoint(x: 100, y: 225), scroll: meter(0, 60)), on: source, at: 10.6) // 225 up is 75 down
+        XCTAssertFalse(out === source)
+        XCTAssertEqual(pixel(source, 200, 150), before) // the captured frame is not ours to change
+        for (x, y) in [(10, 10), (400, 300), (300, 590), (200, 250), (620, 100)] { // away from the marks: same colours
+            for (a, b) in zip(pixel(out, x, y), pixel(source, x, y)) { XCTAssertEqual(a, b, accuracy: 1, "\(x) \(y)") }
+        }
+        XCTAssertLessThan(pixel(out, 200, 150)[1], 110) // yellow disc: little blue
+        XCTAssertLessThan(pixel(out, 736, 100)[1], 90)  // yellow arrow above the mouse
+        XCTAssertGreaterThan(pixel(out, 720, 320)[0], pixel(source, 720, 320)[0] + 20) // white mouse
+        XCTAssertEqual(pixel(out, 736, 450), pixel(source, 736, 450)) // no arrow below
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+            let image = try XCTUnwrap(CIContext().createCGImage(CIImage(cvPixelBuffer: out), from: CGRect(x: 0, y: 0, width: w, height: h)))
+            try Library.png(image, scale: 2).write(to: URL(fileURLWithPath: dir).appendingPathComponent("marks.png"))
+        }
+
+        // A whole Retina display must fit into 60 frames a second.
+        let big = MarkPainter(area: CGSize(width: 1280, height: 800), width: 2560, height: 1600), screen = frame(2560, 1600)
+        let marks = VideoMarks(click: CGPoint(x: 100, y: 100), scroll: meter(0, 60))
+        _ = big.paint(marks, on: screen, at: 10.6)
+        let start = Date()
+        for i in 0..<60 { _ = big.paint(marks, on: screen, at: 10.6 + Double(i) / 1000) }
+        let each = Date().timeIntervalSince(start) / 60 * 1000
+        print("PAINT \(each) ms")
+        XCTAssertLessThan(each, 16)
     }
 
     func testTimeFormat() {

@@ -1,7 +1,8 @@
 import AppKit
 
 /// One video recording: a red dashed frame around the area, a countdown in big digits and a small panel
-/// with the timer and Stop. None of them get into the video; the yellow click mark and the scroll mark do.
+/// with the timer and Stop. None of them get into the video. Clicks and scrolling are the other way round:
+/// marked in the video only, not on the screen.
 @MainActor
 final class RecordingSession {
     static let maxSeconds = 8.0
@@ -9,9 +10,9 @@ final class RecordingSession {
 
     private let recorder: VideoRecorder
     private let front: NSRunningApplication?
-    private let frame: NSPanel, controls: NSPanel, click: NSPanel, scroll: NSPanel
-    private let scrollMark: ScrollMarkView
-    private var meter = ScrollMeter()
+    private let frame: NSPanel, controls: NSPanel
+    private let area: NSRect // recorded, in screen coordinates
+    private var marks = VideoMarks(), marksOn = false
     private var monitors: [Any] = []
     private let digits = NSTextField(labelWithString: "")
     private let time = NSTextField(labelWithString: "")
@@ -33,6 +34,7 @@ final class RecordingSession {
                                      scale: screen.backingScaleFactor, fps: fps, maxSeconds: Self.maxSeconds)
         let local = area.offsetBy(dx: -origin.x, dy: -origin.y)
         let rect = NSRect(x: screen.frame.minX + local.minX, y: screen.frame.maxY - local.maxY, width: local.width, height: local.height)
+        self.area = rect
 
         let outer = rect.insetBy(dx: -Self.band, dy: -Self.band)
         frame = Self.panel(outer, clickThrough: true)
@@ -56,20 +58,6 @@ final class RecordingSession {
         digits.shadow = glow
         frameView.addSubview(digits)
         frame.contentView = frameView
-
-        // Shown under the mouse while a button is down; this one is recorded.
-        click = Self.panel(NSRect(x: 0, y: 0, width: 36, height: 36), clickThrough: true)
-        let disc = NSView(frame: NSRect(x: 0, y: 0, width: 36, height: 36))
-        disc.wantsLayer = true
-        disc.layer?.cornerRadius = 18
-        disc.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0xD0 / 255, blue: 0x20 / 255, alpha: 0.45).cgColor
-        click.contentView = disc
-        click.alphaValue = 0
-
-        // Over the whole area, recorded too.
-        scroll = Self.panel(rect, clickThrough: true)
-        scrollMark = ScrollMarkView(frame: NSRect(origin: .zero, size: rect.size))
-        scroll.contentView = scrollMark
 
         let stopButton = StopButton(title: Loc.s("Стоп", "Stop"), target: nil, action: nil)
         stopButton.bezelStyle = .rounded
@@ -122,14 +110,14 @@ final class RecordingSession {
 
     func start() {
         zero = Date().addingTimeInterval(Self.countdown)
-        [scroll, frame, click, controls].forEach { $0.orderFrontRegardless() }
+        [frame, controls].forEach { $0.orderFrontRegardless() }
         // Scrolling, unlike typing, can be seen in other apps without a permission.
         let note = { [weak self] (event: NSEvent) in
             let unit = event.hasPreciseScrollingDeltas ? 1 : ScrollMeter.line
             let dx = event.scrollingDeltaX * unit, dy = event.scrollingDeltaY * unit, time = event.timestamp
             MainActor.assumeIsolated {
-                guard let self, self.scroll.frame.contains(NSEvent.mouseLocation) else { return }
-                self.meter.add(dx: dx, dy: dy, at: time)
+                guard let self, self.area.contains(NSEvent.mouseLocation) else { return }
+                self.marks.scroll.add(dx: dx, dy: dy, at: time)
             }
         }
         monitors = [NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: note),
@@ -169,15 +157,14 @@ final class RecordingSession {
         timer?.invalidate()
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
-        [scroll, frame, click, controls].forEach { $0.close() }
+        [frame, controls].forEach { $0.close() }
         onFinish(url, seen, error)
         onFinish = { _, _, _ in }
     }
 
     private func tick() {
         guard !finishing else { return }
-        showClick()
-        scrollMark.show(meter, at: ProcessInfo.processInfo.systemUptime) // the clock of the events
+        sendMarks()
         if !recording {
             let left = zero.timeIntervalSinceNow
             if left > 0 {
@@ -208,13 +195,14 @@ final class RecordingSession {
         }
     }
 
-    /// Yellow disc while a button is down, and briefly after, so a quick click is seen too.
-    private func showClick() {
+    /// Tells the recorder about clicks and scrolling. A click stays a moment longer, so a quick one is seen too.
+    private func sendMarks() {
         let mouse = NSEvent.mouseLocation
         if NSEvent.pressedMouseButtons & 3 != 0, !controls.frame.contains(mouse) { lastPress = Date() }
-        let on = Date().timeIntervalSince(lastPress) < 0.25
-        if on { click.setFrameOrigin(NSPoint(x: mouse.x - 18, y: mouse.y - 18)) }
-        if (click.alphaValue > 0) != on { click.alphaValue = on ? 1 : 0 }
+        marks.click = Date().timeIntervalSince(lastPress) < 0.25 ? CGPoint(x: mouse.x - area.minX, y: mouse.y - area.minY) : nil
+        let on = marks.isOn(at: ProcessInfo.processInfo.systemUptime)
+        if on || marksOn { recorder.show(marks) }
+        marksOn = on
     }
 
     /// For the gallery search: windows that were active during the recording.

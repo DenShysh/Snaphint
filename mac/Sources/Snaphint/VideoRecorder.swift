@@ -61,7 +61,7 @@ final class VideoWriter {
     }
 }
 
-/// Records part of a display with the mouse cursor. All state lives on `queue`.
+/// Records part of a display with the mouse cursor, clicks and scrolling. All state lives on `queue`.
 final class VideoRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     /// What H.264 encoders take; a larger area is scaled down.
     static let maxWidth: CGFloat = 4096, maxHeight: CGFloat = 2304
@@ -72,10 +72,13 @@ final class VideoRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     private let fps: Int
     private let maxLength: CMTime
     private let writer: VideoWriter
-    private let queue = DispatchQueue(label: "Snaphint video", qos: .userInteractive)
+    private let painter: MarkPainter
+    let queue = DispatchQueue(label: "Snaphint video", qos: .userInteractive)
     private var stream: SCStream?
     private var heartbeat: DispatchSourceTimer?
     private var latest: CVPixelBuffer?
+    private var marks = VideoMarks()
+    private var marked = false // the last written frame has marks
     private var wanted = false, stopped = false
     private var started = CMTime.invalid
     private var failure: Error?
@@ -92,6 +95,17 @@ final class VideoRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         maxLength = CMTime(seconds: maxSeconds, preferredTimescale: 600)
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("snaphint-\(UUID().uuidString).mp4")
         writer = try VideoWriter(url: temp, width: width, height: height, fps: fps)
+        painter = MarkPainter(area: source.size, width: width, height: height)
+    }
+
+    /// What to draw from now on.
+    func show(_ marks: VideoMarks) { queue.async { self.marks = marks } }
+
+    private func write(_ picture: CVPixelBuffer, at time: CMTime) {
+        let now = ProcessInfo.processInfo.systemUptime // the clock of the scroll events
+        if writer.last.isValid, time <= writer.last { return }
+        marked = marks.isOn(at: now)
+        writer.append(marked ? painter.paint(marks, on: picture, at: now) : picture, at: time)
     }
 
     private static var now: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
@@ -135,14 +149,17 @@ final class VideoRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         let now = Self.now
         do { try writer.begin(at: now) } catch { failure = error; return }
         started = now
-        writer.append(latest, at: now)
-        // The stream sends nothing while the picture stands still: repeat it now and then.
+        write(latest, at: now)
+        // The stream sends nothing while the picture stands still: repeat it now and then,
+        // and at the full rate while a mark moves over it. A little behind, so that a real frame on its way still fits.
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 0.1, repeating: 0.1)
+        let step = 1 / Double(fps)
+        timer.schedule(deadline: .now() + 0.1, repeating: step, leeway: .milliseconds(2))
         timer.setEventHandler { [weak self] in
             guard let self, let picture = self.latest else { return }
-            let now = Self.now
-            if (now - writer.last).seconds > 0.2, now < started + maxLength { writer.append(picture, at: now) }
+            let time = Self.now - CMTime(value: 50, timescale: 1000), gap = (time - writer.last).seconds
+            let moving = marked || marks.isOn(at: ProcessInfo.processInfo.systemUptime) // one more frame wipes the mark off
+            if gap > (moving ? step * 0.9 : 0.2), time < started + maxLength { write(picture, at: time) }
         }
         timer.resume()
         heartbeat = timer
@@ -157,13 +174,18 @@ final class VideoRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, !stopped, sample.isValid, let picture = sample.imageBuffer,
+        guard type == .screen, sample.isValid, let picture = sample.imageBuffer,
               let info = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
               info[.status] as? Int == SCFrameStatus.complete.rawValue else { return }
+        receive(picture, at: sample.presentationTimeStamp)
+    }
+
+    /// A new picture of the screen. On `queue`.
+    func receive(_ picture: CVPixelBuffer, at time: CMTime) {
+        guard !stopped else { return }
         latest = picture
         if started.isValid {
-            let time = sample.presentationTimeStamp
-            if time < started + maxLength { writer.append(picture, at: time) }
+            if time < started + maxLength { write(picture, at: time) }
         } else {
             startIfReady()
         }
@@ -177,7 +199,7 @@ final class VideoRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         let (stream, end) = queue.sync { () -> (SCStream?, CMTime) in
             let end = started.isValid ? CMTimeMinimum(Self.now, started + maxLength) : .invalid
             // The picture stays until the very end.
-            if !stopped, end.isValid, let latest { writer.append(latest, at: end - CMTime(value: 1, timescale: CMTimeScale(fps))) }
+            if !stopped, end.isValid, let latest { write(latest, at: end - CMTime(value: 1, timescale: CMTimeScale(fps))) }
             stopped = true
             heartbeat?.cancel()
             return (self.stream, end)

@@ -203,15 +203,19 @@ final class SnaphintTests: XCTestCase {
     func testHotkey() throws {
         let store = try XCTUnwrap(UserDefaults(suiteName: "snaphint-test-\(UUID().uuidString)"))
         XCTAssertEqual(KeyCombo.load(store), .standard)
-        XCTAssertEqual(KeyCombo.standard.text, "⌃⇧Q")
-        XCTAssertEqual(KeyCombo.standard.menuKey, "q")
+        XCTAssertEqual(KeyCombo.standard.text, "⇧⌘2")
+        XCTAssertEqual(KeyCombo.standard.menuKey, "2")
         let combo = KeyCombo(key: 100, modifiers: [.command, .option]) // F8
         combo.save(store)
         XCTAssertEqual(KeyCombo.load(store), combo)
         XCTAssertEqual(combo.text, "⌥⌘F8")
         KeyCombo(key: 12, modifiers: [.shift]).save(store) // broken setting
         XCTAssertEqual(KeyCombo.load(store), .standard)
-        XCTAssertFalse(KeyCombo.standard.isSystem)
+        XCTAssertFalse(KeyCombo.standard.isSystem) // free by default
+        XCTAssertFalse(KeyCombo.standard.isScreenshot)
+        XCTAssertTrue(KeyCombo(key: 21, modifiers: [.command, .shift]).isScreenshot) // ⇧⌘4
+        XCTAssertFalse(KeyCombo(key: 12, modifiers: [.control, .shift]).isSystem)
+        XCTAssertFalse(KeyCombo(key: 49, modifiers: [.command]).isScreenshot) // Spotlight stays refused
 
         let window = HotkeyWindow(.standard)
         var result: KeyCombo?? = .none

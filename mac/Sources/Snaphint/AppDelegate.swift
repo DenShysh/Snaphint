@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var gallery: GalleryController?
     private var recording: RecordingSession?
     private var video: VideoController?
-    private var captureItem: NSMenuItem?, fpsItem: NSMenuItem?, loginItem: NSMenuItem?, addressItem: NSMenuItem?
+    private var captureItem: NSMenuItem?, fpsItem: NSMenuItem?, loginItem: NSMenuItem?, addressItem: NSMenuItem?, systemItem: NSMenuItem?
     private var hotkeyWorks = false
     private var hotkeyWindow: HotkeyWindow?
     private var quitAfterRecording = false
@@ -39,7 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         createStatusItem()
 
         guard let screen = NSScreen.main else { return }
-        if registered {
+        if registered, Hotkey.isTakenBySystem {
+            SystemShortcut.remind(on: screen)
+        } else if registered {
             Toast.show(Loc.s("Натисніть \(Hotkey.text), щоб зробити знімок або записати відео.", "Press \(Hotkey.text) to take a screenshot or record a video."),
                        on: screen, kind: .info, seconds: 1.5)
         } else {
@@ -80,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             capture.keyEquivalent = Hotkey.combo.menuKey // shown only; the global hotkey does the work
             capture.keyEquivalentModifierMask = Hotkey.combo.modifiers
         }
+        let system = add(to: menu, Loc.s("Як увімкнути \(Hotkey.text)…", "How to turn on \(Hotkey.text)…"), "exclamationmark.triangle", #selector(explainShortcut))
+        system.isHidden = !Hotkey.isTakenBySystem
+        systemItem = system
         add(to: menu, Loc.s("Галерея", "Gallery"), "square.grid.2x2", #selector(openGallery))
 
         let settings = NSMenu()
@@ -135,9 +140,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The setting can also be changed in System Settings, so it is read each time.
     func menuWillOpen(_ menu: NSMenu) {
         loginItem?.state = LoginItem.isOn ? .on : .off
+        systemItem?.isHidden = !Hotkey.isTakenBySystem
         // A dash: turned on here, but not yet allowed in System Settings.
         addressItem?.state = PageAddress.isOn ? .on : PageAddress.wanted ? .mixed : .off
     }
+
+    @objc private func explainShortcut() { SystemShortcut.explain() }
 
     @objc private func toggleAddress() { PageAddress.toggle() }
 
@@ -175,7 +183,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             rebuildMenu()
             activatePrevious()
             guard let combo, let screen = NSScreen.main else { return }
-            if done {
+            if done, combo.isSystem {
+                SystemShortcut.explain()
+            } else if done {
                 Toast.show(Loc.s("Тепер знімок робиться клавішами \(combo.text).", "Screenshots are now taken with \(combo.text)."), on: screen, kind: .info, seconds: 3)
             } else {
                 Toast.show(Loc.s("\(combo.text) вже використовує macOS або інша програма. Залишаю \(old.text).",

@@ -6,8 +6,8 @@ struct KeyCombo: Equatable {
     var key: Int
     var modifiers: NSEvent.ModifierFlags
 
-    /// Control+Shift+Q, as on Windows. (Command+Shift+Q is "Log Out" on macOS.)
-    static let standard = KeyCombo(key: kVK_ANSI_Q, modifiers: [.control, .shift])
+    /// Command+Shift+2: next to macOS's own screenshot keys (3, 4, 5), but free.
+    static let standard = KeyCombo(key: kVK_ANSI_2, modifiers: [.command, .shift])
     static let used: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
     private static let keyName = "HotkeyKey", modifiersName = "HotkeyModifiers"
 
@@ -45,6 +45,9 @@ struct KeyCombo: Equatable {
                 && ($0[kHISymbolicHotKeyModifiers] as? Int).map { $0 & (controlKey | optionKey | shiftKey | cmdKey) } == carbonModifiers
         }
     }
+
+    /// macOS's own screenshot keys: the user may want Snaphint there instead, see SystemShortcut.
+    var isScreenshot: Bool { modifiers == [.command, .shift] && [kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5].contains(key) }
 
     private static let functionKeys = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
                                        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
@@ -110,9 +113,12 @@ final class Hotkey {
         ref = nil
     }
 
+    /// macOS still answers to the combination itself.
+    static var isTakenBySystem: Bool { combo.isSystem }
+
     /// Switches to another combination and remembers it; keeps the old one if the new one is taken.
     func change(to combo: KeyCombo) -> Bool {
-        guard combo.isValid, !combo.isSystem, register(combo) else {
+        guard combo.isValid, !combo.isSystem || combo.isScreenshot, register(combo) else {
             _ = register()
             return false
         }
