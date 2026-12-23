@@ -21,6 +21,16 @@
             <Setter Property="Width" Value="36"/>
             <Setter Property="Height" Value="34"/>
         </Style>
+        <!-- Round handles on the corners of the selection. The window itself does the hit testing. -->
+        <Style x:Key="CornerHandle" TargetType="Ellipse">
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="Height" Value="12"/>
+            <Setter Property="Fill" Value="White"/>
+            <Setter Property="Stroke" Value="{StaticResource Accent}"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+        </Style>
     </Window.Resources>
     <Grid>
         <!-- The frozen desktop, stretched over the window. -->
@@ -43,6 +53,11 @@
 
             <Rectangle x:Name="SelectionBorder" Stroke="{StaticResource Accent}" StrokeThickness="1"
                        Visibility="Collapsed" IsHitTestVisible="False"/>
+
+            <Ellipse x:Name="TopLeft" Style="{StaticResource CornerHandle}"/>
+            <Ellipse x:Name="TopRight" Style="{StaticResource CornerHandle}"/>
+            <Ellipse x:Name="BottomLeft" Style="{StaticResource CornerHandle}"/>
+            <Ellipse x:Name="BottomRight" Style="{StaticResource CornerHandle}"/>
 
             <Border x:Name="SizeBadge" Style="{StaticResource DarkChip}" CornerRadius="9" Padding="8,2"
                     Visibility="Collapsed" IsHitTestVisible="False">

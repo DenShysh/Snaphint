@@ -12,7 +12,7 @@ namespace Snaphint
 {
     /// <summary>
     /// Records a screen area to an H.264 MP4 with Media Foundation. One thread grabs frames on a fixed
-    /// clock (with the mouse cursor and a mark while a button is down), another encodes them, so a slow
+    /// clock (with the mouse cursor, a mark while a button is down and an arrow while scrolling), another encodes them, so a slow
     /// encoder only drops frames and never shifts the timing.
     /// </summary>
     public sealed class VideoRecorder
@@ -88,10 +88,13 @@ namespace Snaphint
             IntPtr screen = IntPtr.Zero, memDc = IntPtr.Zero, dib = IntPtr.Zero, old = IntPtr.Zero;
             var cursors = new Dictionary<IntPtr, (int X, int Y)>();
             DesktopDuplication? duplication = null;
+            using var scroll = new ScrollMark();
             timeBeginPeriod(1);
             try
             {
+                scroll.Start();
                 screen = GetDC(IntPtr.Zero);
+                double scale = Math.Max(1, GetDeviceCaps(screen, LOGPIXELSX) / 96.0);
                 memDc = CreateCompatibleDC(screen);
                 var info = new BITMAPINFOHEADER
                 {
@@ -137,7 +140,7 @@ namespace Snaphint
                         // tooltips, menus, hover pop-ups.
                         BitBlt(memDc, 0, 0, w, h, screen, _area.X, _area.Y, SRCCOPY | CAPTUREBLT);
                     }
-                    DrawPointer(memDc, bits, w, h, cursors, ref lastPress);
+                    DrawPointer(memDc, bits, w, h, cursors, ref lastPress, scroll, scale);
 
                     if (!_pool.TryTake(out var buffer)) buffer = new byte[w * h * 4];
                     Marshal.Copy(bits, buffer, 0, buffer.Length);
@@ -173,9 +176,9 @@ namespace Snaphint
         private const int ClickRadius = 18;
         private const long ClickAfterglow = 2_500_000; // a quick click stays visible for 0.25 s
 
-        /// <summary>Draws a yellow mark while a mouse button is down (and briefly after), then the cursor.</summary>
+        /// <summary>Draws a yellow mark while a mouse button is down (and briefly after), the scroll arrow, then the cursor.</summary>
         private unsafe void DrawPointer(IntPtr memDc, IntPtr bits, int w, int h,
-            Dictionary<IntPtr, (int X, int Y)> hotspots, ref long lastPress)
+            Dictionary<IntPtr, (int X, int Y)> hotspots, ref long lastPress, ScrollMark scroll, double scale)
         {
             var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
             if (!GetCursorInfo(ref ci)) return;
@@ -202,6 +205,8 @@ namespace Snaphint
                     }
                 }
             }
+
+            scroll.Draw(bits, w, h, cx, cy, scale);
 
             if ((ci.flags & CURSOR_SHOWING) == 0 || ci.hCursor == IntPtr.Zero) return;
             if (!hotspots.TryGetValue(ci.hCursor, out var hot))
@@ -362,6 +367,7 @@ namespace Snaphint
         private const int CAPTUREBLT = 0x40000000;
         private const int CURSOR_SHOWING = 0x1;
         private const int DI_NORMAL = 0x3;
+        private const int LOGPIXELSX = 88;
         private const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -399,6 +405,7 @@ namespace Snaphint
         [DllImport("user32.dll")]
         private static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int cx, int cy, int step, IntPtr brush, int flags);
         [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr dc, int index);
         [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
         [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);

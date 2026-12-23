@@ -316,12 +316,31 @@ namespace Snaphint
                 Checked = _settings.VideoFps == 60,
             };
             settings.DropDownItems.Add(_fpsItem);
+
+            settings.DropDownItems.Add(new Forms.ToolStripSeparator());
+            settings.DropDownItems.Add(Loc.S("Про програму", "About app"), MenuIcons.Get("\uE946"), (_, _) => OpenAbout());
             menu.Items.Add(settings);
 
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(Loc.S("Вихід", "Exit"), MenuIcons.Get("\uE8BB"), (_, _) => Shutdown());
             RegisterHotkeyText();
             return menu;
+        }
+
+        /// <summary>The app's page on the site, in the UI language.</summary>
+        private static string AboutUrl => Loc.S("https://bazhanka.app/about/snaphint", "https://bazhanka.app/en/about/snaphint");
+
+        private static void OpenAbout()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AboutUrl) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Loc.S("Не вдалося відкрити сторінку:\n", "Couldn't open the page:\n") + AboutUrl + "\n\n" + ex.Message, "Snaphint",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void SetLanguage(string code)
@@ -416,8 +435,8 @@ namespace Snaphint
                 // Which window is being captured: noted before the overlay takes the foreground.
                 var windows = CaptureWindows.Start();
                 var shot = ScreenCapture.CaptureVirtualScreen();
-                var overlay = new OverlayWindow(shot, Loc.S($"до {MaxVideoSeconds} с", $"up to {MaxVideoSeconds} s"));
-                overlay.ShowDialog();
+                var overlay = new SelectionOverlay(shot, Loc.S($"до {MaxVideoSeconds} с", $"up to {MaxVideoSeconds} s"));
+                overlay.Run();
 
                 if (overlay.Choice == OverlayChoice.Screenshot && overlay.Result is { } cropped)
                 {
@@ -467,8 +486,7 @@ namespace Snaphint
                 else if (path != null)
                 {
                     // Like a screenshot: the result opens right away (playing), with Copy, Save as and Delete.
-                    var area = session.Area;
-                    var window = new VideoWindow(path, area.Width, area.Height);
+                    var window = new VideoWindow(path, session.Area.Width, session.Area.Height);
                     window.Show();
                     window.Activate();
                 }

@@ -8,74 +8,181 @@ using System.Windows.Media.Imaging;
 
 namespace Snaphint
 {
-    public enum OverlayChoice { None, Screenshot, Video }
-
     /// <summary>
-    /// Full-desktop overlay showing a frozen screenshot. The user drags out a rectangle, then picks
-    /// on a small toolbar under it: screenshot (<see cref="Result"/>) or video (<see cref="ScreenArea"/>).
+    /// The part of <see cref="SelectionOverlay"/> on one monitor: draws the frozen picture and the selection
+    /// there, and passes the mouse and keys on in desktop pixels.
     /// </summary>
     public partial class OverlayWindow : Window
     {
-        private const int WM_DPICHANGED = 0x02E0;
-        private const double MinSelection = 3; // in window units; smaller drags are ignored
         private const double ToolbarGap = 8;
+        private const double CornerReach = 12; // window units around a corner where the mouse can grab it
 
-        private readonly DesktopShot _shot;
+        private readonly SelectionOverlay _overlay;
         private readonly string _videoHint;
-        private Point? _start;
-        private Rect _selection = Rect.Empty;
-        private Rect _confirmed = Rect.Empty; // last finished selection, restored after a plain click
 
-        public OverlayChoice Choice { get; private set; }
+        /// <summary>The monitor this window covers, in desktop pixels.</summary>
+        internal Int32Rect Monitor { get; }
 
-        /// <summary>The cropped screenshot when <see cref="Choice"/> is Screenshot.</summary>
-        public BitmapSource? Result { get; private set; }
-
-        /// <summary>The selected area in physical screen pixels (screenshot and video).</summary>
-        public Int32Rect ScreenArea { get; private set; }
-
-        public OverlayWindow(DesktopShot shot, string videoHint)
+        public OverlayWindow(SelectionOverlay overlay, DesktopShot shot, Int32Rect monitor, string videoHint)
         {
             InitializeComponent();
-            _shot = shot;
+            _overlay = overlay;
             _videoHint = videoHint;
-            Frozen.Source = shot.Image;
+            Monitor = monitor;
+            var picture = new CroppedBitmap(shot.Image,
+                new Int32Rect(monitor.X - shot.Bounds.X, monitor.Y - shot.Bounds.Y, monitor.Width, monitor.Height));
+            picture.Freeze();
+            Frozen.Source = picture;
 
             SourceInitialized += OnSourceInitialized;
-            SizeChanged += (_, _) => UpdateVisuals();
-            Loaded += (_, _) =>
+            SizeChanged += (_, _) =>
             {
-                Activate();
-                Focus();
+                UpdateVisuals();
                 PlaceHint();
             };
 
             MouseLeftButtonDown += OnDown;
-            MouseMove += OnMove;
-            MouseLeftButtonUp += OnUp;
-            MouseRightButtonUp += (_, _) => Cancel();
+            MouseMove += (_, e) =>
+            {
+                var point = ToDesktop(e);
+                if (e.LeftButton == MouseButtonState.Pressed) _overlay.Move(point);
+                UpdateCursor(point);
+            };
+            MouseLeftButtonUp += (_, e) =>
+            {
+                var point = ToDesktop(e);
+                ReleaseMouseCapture();
+                _overlay.End(point, this);
+                UpdateCursor(point);
+            };
+            MouseRightButtonUp += (_, _) => _overlay.Cancel();
             KeyDown += OnKey;
         }
 
         private void OnSourceInitialized(object? sender, EventArgs e)
         {
             var hwnd = new WindowInteropHelper(this).Handle;
-            HwndSource.FromHwnd(hwnd)!.AddHook(WndProc);
-
-            // Cover the whole virtual desktop in physical pixels, regardless of per-monitor scaling.
-            var b = _shot.Bounds;
-            SetWindowPos(hwnd, HWND_TOPMOST, b.X, b.Y, b.Width, b.Height, SWP_NOACTIVATE);
-        }
-
-        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            // Stop Windows from resizing us when the window spans monitors with different scaling.
-            if (msg == WM_DPICHANGED)
+            HwndSource.FromHwnd(hwnd)!.AddHook((IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) =>
             {
-                handled = true;
-            }
-            return IntPtr.Zero;
+                PinnedWindow.Hold(msg, lp, Monitor);
+                return IntPtr.Zero;
+            });
+            SetWindowPos(hwnd, HWND_TOPMOST, Monitor.X, Monitor.Y, Monitor.Width, Monitor.Height, SWP_NOACTIVATE);
         }
+
+        // ---------- Input ----------
+
+        private void OnKey(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape) _overlay.Cancel();
+            else if (e.Key == Key.Enter) _overlay.TakeScreenshot();
+            else if (e.Key == Key.R) _overlay.StartVideo();
+        }
+
+        private void OnDown(object sender, MouseButtonEventArgs e)
+        {
+            var point = ToDesktop(e);
+            // Corners first, so that grabbing one twice in a row is not taken for a double click.
+            if (_overlay.BeginResize(point, CornerReach * ScaleX, CornerReach * ScaleY))
+            {
+                CaptureMouse();
+                return;
+            }
+            // Double click inside the selection: screenshot, like the camera button.
+            if (e.ClickCount == 2 && _overlay.ConfirmedContains(point))
+            {
+                _overlay.TakeScreenshot();
+                return;
+            }
+            CaptureMouse(); // moves keep coming while the mouse is over another monitor
+            _overlay.Begin(point);
+        }
+
+        private void UpdateCursor(Point point)
+        {
+            var cursor = _overlay.CornerDiagonal(point, CornerReach * ScaleX, CornerReach * ScaleY) switch
+            {
+                true => Cursors.SizeNWSE,
+                false => Cursors.SizeNESW,
+                null => Cursors.Cross
+            };
+            if (Cursor != cursor) Cursor = cursor;
+        }
+
+        private void Screenshot_Click(object sender, RoutedEventArgs e) => _overlay.TakeScreenshot();
+
+        private void Video_Click(object sender, RoutedEventArgs e) => _overlay.StartVideo();
+
+        private void Reselect_Click(object sender, RoutedEventArgs e) => _overlay.Reselect();
+
+        private void Cancel_Click(object sender, RoutedEventArgs e) => _overlay.Cancel();
+
+        // ---------- Coordinates ----------
+
+        // Pixels per window unit. Taken from the real size, so it holds whatever scaling WPF assumes.
+        private double ScaleX => Monitor.Width / Math.Max(1, ActualWidth);
+        private double ScaleY => Monitor.Height / Math.Max(1, ActualHeight);
+
+        private Point ToDesktop(MouseEventArgs e)
+        {
+            var p = e.GetPosition(Surface);
+            return new Point(Monitor.X + p.X * ScaleX, Monitor.Y + p.Y * ScaleY);
+        }
+
+        private Rect ToWindow(Int32Rect area) => new(
+            (area.X - Monitor.X) / ScaleX, (area.Y - Monitor.Y) / ScaleY, area.Width / ScaleX, area.Height / ScaleY);
+
+        // ---------- Drawing ----------
+
+        internal void UpdateVisuals()
+        {
+            var all = new Rect(0, 0, ActualWidth, ActualHeight);
+            VeilAll.Rect = all;
+            var selection = _overlay.Selection.IsEmpty ? Rect.Empty : ToWindow(_overlay.Selection);
+            // Parts on other monitors are simply off this window's edges.
+            VeilHole.Rect = Rect.Intersect(selection, all);
+
+            var handles = _overlay.ShowsHandles ? Visibility.Visible : Visibility.Collapsed;
+            TopLeft.Visibility = TopRight.Visibility = BottomLeft.Visibility = BottomRight.Visibility = handles;
+
+            SizeBadge.Visibility = _overlay.ShowsSize(this) ? Visibility.Visible : Visibility.Collapsed;
+            if (selection.IsEmpty)
+            {
+                SelectionBorder.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            SelectionBorder.Visibility = Visibility.Visible;
+            Canvas.SetLeft(SelectionBorder, selection.X);
+            Canvas.SetTop(SelectionBorder, selection.Y);
+            SelectionBorder.Width = selection.Width;
+            SelectionBorder.Height = selection.Height;
+
+            PlaceHandle(TopLeft, selection.Left, selection.Top);
+            PlaceHandle(TopRight, selection.Right, selection.Top);
+            PlaceHandle(BottomLeft, selection.Left, selection.Bottom);
+            PlaceHandle(BottomRight, selection.Right, selection.Bottom);
+
+            // The real pixel size, as it will be saved.
+            SizeText.Text = $"{_overlay.Selection.Width} × {_overlay.Selection.Height}";
+            double badgeTop = selection.Y - 29; // clear of the corner handle
+            Canvas.SetLeft(SizeBadge, Math.Max(0, selection.X));
+            Canvas.SetTop(SizeBadge, badgeTop < 0 ? Math.Max(0, selection.Y) + 9 : badgeTop);
+        }
+
+        private static void PlaceHandle(FrameworkElement handle, double x, double y)
+        {
+            Canvas.SetLeft(handle, x - handle.Width / 2);
+            Canvas.SetTop(handle, y - handle.Height / 2);
+        }
+
+        internal void HideControls()
+        {
+            Hint.Visibility = Visibility.Collapsed;
+            Toolbar.Visibility = Visibility.Collapsed;
+        }
+
+        internal void ShowHint() => Hint.Visibility = Visibility.Visible;
 
         private void PlaceHint()
         {
@@ -84,177 +191,37 @@ namespace Snaphint
             Canvas.SetTop(Hint, 24);
         }
 
-        private void OnKey(object sender, KeyEventArgs e)
+        internal void ShowToolbar()
         {
-            if (e.Key == Key.Escape) Cancel();
-            else if (e.Key == Key.Enter && !_confirmed.IsEmpty) TakeScreenshot();
-            else if (e.Key == Key.R && !_confirmed.IsEmpty && VideoButton.IsEnabled) StartVideo();
-        }
-
-        private void OnDown(object sender, MouseButtonEventArgs e)
-        {
-            var point = e.GetPosition(Surface);
-            // Double click inside the selection: screenshot, like the camera button.
-            if (e.ClickCount == 2 && !_confirmed.IsEmpty && _confirmed.Contains(point))
-            {
-                TakeScreenshot();
-                return;
-            }
-
-            _start = point;
-            _selection = new Rect(point, point);
-            Hint.Visibility = Visibility.Collapsed;
-            Toolbar.Visibility = Visibility.Collapsed;
-            CaptureMouse();
-            UpdateVisuals();
-        }
-
-        private void OnMove(object sender, MouseEventArgs e)
-        {
-            if (_start is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
-            _selection = new Rect(start, e.GetPosition(Surface));
-            UpdateVisuals();
-        }
-
-        private void OnUp(object sender, MouseButtonEventArgs e)
-        {
-            if (_start is null) return;
-            ReleaseMouseCapture();
-            _start = null;
-
-            if (_selection.Width < MinSelection || _selection.Height < MinSelection)
-            {
-                // A click, not a drag: keep the previous selection, or let the user try again.
-                _selection = _confirmed;
-                if (_confirmed.IsEmpty) Hint.Visibility = Visibility.Visible;
-                UpdateVisuals();
-                if (!_confirmed.IsEmpty) ShowToolbar();
-                return;
-            }
-
-            _confirmed = _selection;
-            ShowToolbar();
-        }
-
-        private void ShowToolbar()
-        {
-            var area = ToPixels(_confirmed);
+            var area = _overlay.Confirmed;
             ToolbarSize.Text = $"{area.Width}x{area.Height}";
+            bool oneMonitor = _overlay.OnOneMonitor;
             bool fits = area.Width <= VideoRecorder.MaxWidth && area.Height <= VideoRecorder.MaxHeight;
-            VideoButton.IsEnabled = fits;
+            VideoButton.IsEnabled = oneMonitor && fits;
             // A disabled button shows its tooltip only with this flag.
             ToolTipService.SetShowOnDisabled(VideoButton, true);
-            VideoButton.ToolTip = fits
-                ? Loc.S($"Відео {_videoHint} (R)", $"Video {_videoHint} (R)")
-                : Loc.S($"Область завелика для відео: максимум {VideoRecorder.MaxWidth}x{VideoRecorder.MaxHeight}",
-                        $"Area too large for video: maximum {VideoRecorder.MaxWidth}x{VideoRecorder.MaxHeight}");
+            VideoButton.ToolTip = !oneMonitor
+                ? Loc.S("Відео записується лише в межах одного монітора", "Video records within one monitor only")
+                : fits
+                    ? Loc.S($"Відео {_videoHint} (R)", $"Video {_videoHint} (R)")
+                    : Loc.S($"Область завелика для відео: максимум {VideoRecorder.MaxWidth}x{VideoRecorder.MaxHeight}",
+                            $"Area too large for video: maximum {VideoRecorder.MaxWidth}x{VideoRecorder.MaxHeight}");
 
             Toolbar.Visibility = Visibility.Visible;
             Toolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             double tw = Toolbar.DesiredSize.Width, th = Toolbar.DesiredSize.Height;
 
             // Under the selection; above it if there is no room; inside its bottom edge as a last resort.
-            double top = _confirmed.Bottom + ToolbarGap;
+            var part = Rect.Intersect(ToWindow(area), new Rect(0, 0, ActualWidth, ActualHeight));
+            double top = part.Bottom + ToolbarGap;
             if (top + th > ActualHeight)
             {
-                top = _confirmed.Top - ToolbarGap - th;
-                if (top < 0) top = _confirmed.Bottom - ToolbarGap - th;
+                top = part.Top - ToolbarGap - th;
+                if (top < 0) top = part.Bottom - ToolbarGap - th;
             }
-            double left = Compat.Clamp(_confirmed.Left, 0, Math.Max(0, ActualWidth - tw));
-            Canvas.SetLeft(Toolbar, left);
+            Canvas.SetLeft(Toolbar, Compat.Clamp(part.Left, 0, Math.Max(0, ActualWidth - tw)));
             Canvas.SetTop(Toolbar, Math.Max(0, top));
         }
-
-        private void Screenshot_Click(object sender, RoutedEventArgs e) => TakeScreenshot();
-
-        private void Video_Click(object sender, RoutedEventArgs e) => StartVideo();
-
-        private void Reselect_Click(object sender, RoutedEventArgs e)
-        {
-            _confirmed = Rect.Empty;
-            _selection = Rect.Empty;
-            Toolbar.Visibility = Visibility.Collapsed;
-            Hint.Visibility = Visibility.Visible;
-            UpdateVisuals();
-        }
-
-        private void Cancel_Click(object sender, RoutedEventArgs e) => Cancel();
-
-        private void TakeScreenshot()
-        {
-            if (_confirmed.IsEmpty) return;
-            Result = Crop(_confirmed);
-            var px = ToPixels(_confirmed);
-            ScreenArea = new Int32Rect(_shot.Bounds.X + px.X, _shot.Bounds.Y + px.Y, px.Width, px.Height);
-            Choice = Result != null ? OverlayChoice.Screenshot : OverlayChoice.None;
-            DialogResult = Result != null;
-        }
-
-        private void StartVideo()
-        {
-            if (_confirmed.IsEmpty) return;
-            var px = ToPixels(_confirmed);
-            ScreenArea = new Int32Rect(_shot.Bounds.X + px.X, _shot.Bounds.Y + px.Y, px.Width, px.Height);
-            Choice = OverlayChoice.Video;
-            DialogResult = true;
-        }
-
-        private void Cancel()
-        {
-            Result = null;
-            Choice = OverlayChoice.None;
-            DialogResult = false;
-        }
-
-        /// <summary>Converts a selection in window units to image pixels.</summary>
-        private Int32Rect ToPixels(Rect sel)
-        {
-            var img = _shot.Image;
-            double sx = img.PixelWidth / Math.Max(1, ActualWidth);
-            double sy = img.PixelHeight / Math.Max(1, ActualHeight);
-
-            int x = Clamp((int)Math.Round(sel.X * sx), 0, img.PixelWidth - 1);
-            int y = Clamp((int)Math.Round(sel.Y * sy), 0, img.PixelHeight - 1);
-            int w = Clamp((int)Math.Round(sel.Width * sx), 1, img.PixelWidth - x);
-            int h = Clamp((int)Math.Round(sel.Height * sy), 1, img.PixelHeight - y);
-            return new Int32Rect(x, y, w, h);
-        }
-
-        private BitmapSource? Crop(Rect sel)
-        {
-            var cropped = new CroppedBitmap(_shot.Image, ToPixels(sel));
-            cropped.Freeze();
-            return cropped;
-        }
-
-        private void UpdateVisuals()
-        {
-            VeilAll.Rect = new Rect(0, 0, ActualWidth, ActualHeight);
-            VeilHole.Rect = _selection.IsEmpty ? Rect.Empty : _selection;
-
-            if (_selection.IsEmpty || _selection.Width < 1 || _selection.Height < 1)
-            {
-                SelectionBorder.Visibility = Visibility.Collapsed;
-                SizeBadge.Visibility = Visibility.Collapsed;
-                return;
-            }
-
-            SelectionBorder.Visibility = Visibility.Visible;
-            Canvas.SetLeft(SelectionBorder, _selection.X);
-            Canvas.SetTop(SelectionBorder, _selection.Y);
-            SelectionBorder.Width = _selection.Width;
-            SelectionBorder.Height = _selection.Height;
-
-            // Show the real pixel size, as it will be saved.
-            var px = ToPixels(_selection);
-            SizeText.Text = $"{px.Width} × {px.Height}";
-            SizeBadge.Visibility = Visibility.Visible;
-            double badgeTop = _selection.Y - 24;
-            Canvas.SetLeft(SizeBadge, _selection.X);
-            Canvas.SetTop(SizeBadge, badgeTop < 0 ? _selection.Y + 4 : badgeTop);
-        }
-
-        private static int Clamp(int v, int min, int max) => Math.Min(Math.Max(v, min), Math.Max(min, max));
 
         private static readonly IntPtr HWND_TOPMOST = new(-1);
         private const uint SWP_NOACTIVATE = 0x0010;
