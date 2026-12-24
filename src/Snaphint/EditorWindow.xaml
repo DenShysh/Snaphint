@@ -72,14 +72,27 @@
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                             </Grid>
                         </RadioButton>
-                        <RadioButton x:Name="TextTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
-                                     ToolTip="{local:Tr 'Текст (T)', 'Text (T)'}" Checked="Tool_Checked">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;"/>
+                        <RadioButton x:Name="MarkerTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="{local:Tr 'Маркер (M)', 'Marker (M)'}" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE7E6;"/>
                         </RadioButton>
                         <RadioButton x:Name="BlurTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
                                      ToolTip="{local:Tr 'Розмиття (B)', 'Blur (B)'}" Checked="Tool_Checked">
                             <!-- Icon follows the chosen option (rectangle / brush). -->
                             <TextBlock x:Name="BlurIcon" Style="{StaticResource Glyph}" Text="&#xE80A;"/>
+                        </RadioButton>
+                        <RadioButton x:Name="StepTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="{local:Tr 'Нумеровані кроки (N)', 'Numbered steps (N)'}" Checked="Tool_Checked">
+                            <Grid Width="19" Height="19">
+                                <Ellipse StrokeThickness="1.5"
+                                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                                <TextBlock Text="1" FontSize="11" FontWeight="SemiBold" Margin="0,-1,0,0"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton x:Name="TextTool" GroupName="Tool" Style="{StaticResource ToolToggle}"
+                                     ToolTip="{local:Tr 'Текст (T)', 'Text (T)'}" Checked="Tool_Checked">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;"/>
                         </RadioButton>
 
                         <Border Height="1" Background="{StaticResource GlassBorder}" Margin="4,5"/>
@@ -138,6 +151,18 @@
                                          ToolTip="{local:Tr 'Лінія', 'Line'}" Checked="ArrowShape_Checked">
                                 <Line X1="1" Y1="14" X2="14" Y2="1" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                            </RadioButton>
+                        </StackPanel>
+
+                        <!-- Marker shape -->
+                        <StackPanel x:Name="MarkerOptions">
+                            <RadioButton x:Name="MarkerRectOption" GroupName="MarkerMode" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Виділення прямокутником', 'Highlight with a rectangle'}" Checked="MarkerMode_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE739;"/>
+                            </RadioButton>
+                            <RadioButton x:Name="MarkerBrushOption" GroupName="MarkerMode" Style="{StaticResource OptionToggle}"
+                                         ToolTip="{local:Tr 'Виділення пензлем: затисніть і малюйте', 'Highlight brush: hold and paint'}" Checked="MarkerMode_Checked">
+                                <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE771;"/>
                             </RadioButton>
                         </StackPanel>
 

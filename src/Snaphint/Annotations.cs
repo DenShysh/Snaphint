@@ -26,25 +26,25 @@ namespace Snaphint
         private Geometry? _shape;
 
         /// <summary>The painted area: the stroke widened to the brush diameter, with round ends and joins.</summary>
-        public Geometry Shape => _shape ??= BuildShape();
+        public Geometry Shape => _shape ??= Widen(Points, Diameter);
 
-        private Geometry BuildShape()
+        internal static Geometry Widen(IReadOnlyList<Point> points, double diameter)
         {
-            double r = Diameter / 2;
+            double r = diameter / 2;
             Geometry shape;
-            if (Points.Count == 1)
+            if (points.Count == 1)
             {
-                shape = new EllipseGeometry(Points[0], r, r);
+                shape = new EllipseGeometry(points[0], r, r);
             }
             else
             {
                 var line = new StreamGeometry();
                 using (var g = line.Open())
                 {
-                    g.BeginFigure(Points[0], false, false);
-                    for (int i = 1; i < Points.Count; i++) g.LineTo(Points[i], true, true);
+                    g.BeginFigure(points[0], false, false);
+                    for (int i = 1; i < points.Count; i++) g.LineTo(points[i], true, true);
                 }
-                var pen = new Pen(Brushes.Black, Diameter)
+                var pen = new Pen(Brushes.Black, diameter)
                 {
                     StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round,
                 };
@@ -54,6 +54,23 @@ namespace Snaphint
             return shape;
         }
     }
+
+    /// <summary>A see-through highlighter rectangle.</summary>
+    public sealed record MarkerAnnotation(Rect Bounds, Color Color) : Annotation;
+
+    /// <summary>A see-through highlighter stroke painted with a round brush.</summary>
+    public sealed record MarkerBrushAnnotation(IReadOnlyList<Point> Points, double Diameter, Color Color) : Annotation
+    {
+        private Geometry? _shape;
+
+        public Geometry Shape => _shape ??= BlurBrushAnnotation.Widen(Points, Diameter);
+    }
+
+    /// <summary>
+    /// A numbered step: a filled circle. The number is not stored, it is the step's place among the steps
+    /// in the list, so removing one renumbers the rest without gaps.
+    /// </summary>
+    public sealed record StepAnnotation(Point Center, Color Color) : Annotation;
 
     /// <summary>A speech bubble: <paramref name="Position"/> is the bubble's top-left, the tail points at <paramref name="Tip"/>.</summary>
     public sealed record TextAnnotation(Point Tip, Point Position, string Text, double FontSize = AnnotationRenderer.BubbleFontSize, Color? Border = null) : Annotation;
@@ -79,7 +96,7 @@ namespace Snaphint
         public int Width => _width;
         public int Height => _height;
 
-        /// <summary>Blur areas first, then arrows and rectangles, then text bubbles on top.</summary>
+        /// <summary>Blur areas first, then the marker, arrows and rectangles, text bubbles, and step numbers on top.</summary>
         /// <param name="hideTextOf">A bubble being edited: its outline is drawn, its text comes from the text box.</param>
         public void DrawAnnotations(DrawingContext dc, IReadOnlyList<Annotation> items, Annotation? hideTextOf = null)
         {
@@ -87,6 +104,12 @@ namespace Snaphint
             {
                 if (item is BlurAnnotation blur) DrawBlur(dc, blur);
                 else if (item is BlurBrushAnnotation brush) DrawBlurBrush(dc, brush);
+            }
+
+            foreach (var item in items)
+            {
+                if (item is MarkerAnnotation marker) dc.DrawRectangle(MarkerBrush(marker.Color), null, marker.Bounds);
+                else if (item is MarkerBrushAnnotation stroke) dc.DrawGeometry(MarkerBrush(stroke.Color), null, stroke.Shape);
             }
 
             foreach (var item in items)
@@ -102,7 +125,52 @@ namespace Snaphint
 
             foreach (var item in items)
                 if (item is TextAnnotation bubble) DrawBubble(dc, bubble, drawText: !ReferenceEquals(item, hideTextOf));
+
+            int number = 0;
+            foreach (var item in items)
+                if (item is StepAnnotation step) DrawStep(dc, step, ++number);
         }
+
+        // ---------- Marker ----------
+
+        private const byte MarkerAlpha = 0x66; // 40%: the text underneath stays readable
+
+        private static Brush MarkerBrush(Color c) => Frozen(new SolidColorBrush(Color.FromArgb(MarkerAlpha, c.R, c.G, c.B)));
+
+        // ---------- Numbered steps ----------
+
+        public const double StepRadius = 15;
+        private const double StepBorder = 2;
+        private static readonly Typeface StepTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+
+        private static void DrawStep(DrawingContext dc, StepAnnotation s, int number)
+        {
+            var c = s.Center;
+            dc.DrawEllipse(Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0))), null, new Point(c.X, c.Y + 2), StepRadius, StepRadius);
+
+            // White edge, so the circle stands out on a background of its own colour.
+            dc.DrawEllipse(Brushes.White, null, c, StepRadius, StepRadius);
+            dc.DrawEllipse(Frozen(new SolidColorBrush(s.Color)), null, c, StepRadius - StepBorder, StepRadius - StepBorder);
+
+            // Dark digits on light colours (yellow), white on the rest.
+            double light = (0.299 * s.Color.R + 0.587 * s.Color.G + 0.114 * s.Color.B) / 255;
+            Brush ink = light > 0.65 ? Frozen(new SolidColorBrush(BubbleTextColor)) : Brushes.White;
+            double size = number < 10 ? 17 : number < 100 ? 14 : 11;
+            var text = new FormattedText(number.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, StepTypeface, size, ink, 1.0);
+
+            // Centred by the digits' own outline, not by the line box.
+            var glyphs = text.BuildGeometry(new Point(0, 0));
+            var box = glyphs.Bounds;
+            dc.PushTransform(new TranslateTransform(c.X - box.X - box.Width / 2, c.Y - box.Y - box.Height / 2));
+            dc.DrawGeometry(ink, null, glyphs);
+            dc.Pop();
+        }
+
+        /// <summary>The delete badge at the upper right of a step (editor only, never in the image).</summary>
+        public static Point StepBadgeCenter(StepAnnotation s) => new(s.Center.X + StepRadius * 0.8, s.Center.Y - StepRadius * 0.8);
+
+        public const double StepBadgeRadius = 7;
 
         // ---------- Text bubbles ----------
 
@@ -375,9 +443,12 @@ namespace Snaphint
         private static readonly Pen s_cursorDark = FrozenPen(Color.FromArgb(0xB0, 0, 0, 0));
         private static readonly Pen s_cursorLight = FrozenPen(Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF));
 
-        private static Pen FrozenPen(Color c)
+        private static readonly Brush s_badgeFill = new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F));
+        private static readonly Pen s_badgeCross = FrozenPen(Colors.White, 1.5);
+
+        private static Pen FrozenPen(Color c, double thickness = 1)
         {
-            var pen = new Pen(new SolidColorBrush(c), 1);
+            var pen = new Pen(new SolidColorBrush(c), thickness);
             pen.Freeze();
             return pen;
         }
@@ -387,9 +458,11 @@ namespace Snaphint
         public Annotation? Preview { get; set; }
         /// <summary>The bubble being typed into (its text is shown by the text box instead).</summary>
         public Annotation? Editing { get; set; }
-        /// <summary>Outline of the blur brush under the mouse, in image pixels (null = none).</summary>
+        /// <summary>Outline of the blur or marker brush under the mouse, in image pixels (null = none).</summary>
         public Point? BrushCursor { get; set; }
         public double BrushDiameter { get; set; }
+        /// <summary>The step under the mouse: gets a small delete badge.</summary>
+        public StepAnnotation? HoverStep { get; set; }
 
         public AnnotationLayer()
         {
@@ -404,6 +477,15 @@ namespace Snaphint
 
             var all = Preview == null ? Items : new List<Annotation>(Items) { Preview };
             Renderer.DrawAnnotations(dc, all, Editing);
+
+            if (HoverStep != null)
+            {
+                var b = AnnotationRenderer.StepBadgeCenter(HoverStep);
+                const double r = AnnotationRenderer.StepBadgeRadius, x = 2.5;
+                dc.DrawEllipse(s_badgeFill, s_badgeCross, b, r, r);
+                dc.DrawLine(s_badgeCross, new Point(b.X - x, b.Y - x), new Point(b.X + x, b.Y + x));
+                dc.DrawLine(s_badgeCross, new Point(b.X - x, b.Y + x), new Point(b.X + x, b.Y - x));
+            }
 
             if (BrushCursor is { } c)
             {

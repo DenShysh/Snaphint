@@ -15,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 namespace Snaphint
 {
-    public enum EditorTool { Arrow, Rectangle, Blur, Text }
+    public enum EditorTool { Arrow, Rectangle, Blur, Text, Step, Marker }
 
     /// <summary>
     /// Shows one screenshot of the gallery and lets the user mark it up.
@@ -28,7 +28,9 @@ namespace Snaphint
         private static EditorTool s_tool = EditorTool.Rectangle;
 
         // Tool options, also remembered for the session.
-        private static Color s_color = Color.FromRgb(0xE8, 0x3E, 0x3E); // rectangle and arrow
+        private static Color s_color = Color.FromRgb(0xE8, 0x3E, 0x3E); // every tool with a colour except the marker
+        private static Color s_markerColor = Color.FromRgb(0xFF, 0xB8, 0x00); // the marker keeps its own, yellow at first
+        private static bool s_markerBrush;                                // false = rectangle, true = round brush
         private static bool s_blurBrush;                                  // false = rectangle, true = round brush
         private static bool s_oval;                                       // rectangle tool draws ovals
         private static bool s_line;                                       // arrow tool draws plain lines
@@ -64,7 +66,8 @@ namespace Snaphint
         private const double PaletteTop = 50;      // card top below the editor top
         private const double PaletteCardWidth = 98; // palette + options column, for centring
         private Point? _dragStart;
-        private List<Point>? _stroke;  // blur brush stroke being painted
+        private List<Point>? _stroke;  // blur or marker brush stroke being painted
+        private bool _stepsUsed;       // this screenshot had numbered steps: the Delete key is for them only
 
         /// <param name="galleryMode">True when opened from the gallery: shows the navigation.
         /// False for a fresh capture: only Copy / Save as / Delete.</param>
@@ -137,6 +140,8 @@ namespace Snaphint
             _undo.Clear();
             _redo.Clear();
             _dirty = false;
+            _stepsUsed = false;
+            Layer.HoverStep = null;
 
             Picture.Source = image;
             Surface.Width = image.PixelWidth;
@@ -513,21 +518,30 @@ namespace Snaphint
         private void RestoreChoices()
         {
             // Options first: checking a swatch/option runs its handler, which writes the same value back.
-            var color = s_color;
-            foreach (RadioButton swatch in ColorOptions.Children)
-                if (swatch.Tag is string tag && (Color)ColorConverter.ConvertFromString(tag) == color) swatch.IsChecked = true;
+            ShowToolColor();
             if (!HasCheckedSwatch()) ColorRed.IsChecked = true;
             foreach (RadioButton swatch in ColorOptions.Children)
                 swatch.Click += (_, _) => ShowColorCard(false); // also when the chosen colour is clicked again
-            ColorDot.Fill = new SolidColorBrush(s_color);
 
             (s_oval ? OvalShapeOption : RectShapeOption).IsChecked = true;
             (s_line ? LineShapeOption : ArrowShapeOption).IsChecked = true;
+            (s_markerBrush ? MarkerBrushOption : MarkerRectOption).IsChecked = true;
             (s_blurBrush ? BlurBrushOption : BlurRectOption).IsChecked = true;
             (s_textSize <= 12 ? TextSmall : s_textSize >= 22 ? TextLarge : TextMedium).IsChecked = true;
 
             SelectTool(s_tool);
             UpdateOptions();
+        }
+
+        private static Color ToolColor => s_tool == EditorTool.Marker ? s_markerColor : s_color;
+
+        /// <summary>The colour button and the swatches show the colour of the selected tool.</summary>
+        private void ShowToolColor()
+        {
+            var color = ToolColor; // checking a swatch writes the same value back
+            ColorDot.Fill = new SolidColorBrush(color);
+            foreach (RadioButton swatch in ColorOptions.Children)
+                if (swatch.Tag is string tag && (Color)ColorConverter.ConvertFromString(tag) == color) swatch.IsChecked = true;
         }
 
         private bool HasCheckedSwatch()
@@ -545,16 +559,24 @@ namespace Snaphint
             ArrowOptions.Visibility = s_tool == EditorTool.Arrow ? Visibility.Visible : Visibility.Collapsed;
             BlurOptions.Visibility = s_tool == EditorTool.Blur ? Visibility.Visible : Visibility.Collapsed;
             TextOptions.Visibility = s_tool == EditorTool.Text ? Visibility.Visible : Visibility.Collapsed;
+            MarkerOptions.Visibility = s_tool == EditorTool.Marker ? Visibility.Visible : Visibility.Collapsed;
+            // Steps have no options. The card is only hidden, so the palette window keeps its width.
+            OptionsCard.Visibility = s_tool == EditorTool.Step ? Visibility.Hidden : Visibility.Visible;
+            ShowToolColor();
             UpdateBrushCursor(null);
+            UpdateHoverStep(null);
             PlaceSideCards();
         }
 
-        // The colour applies to rectangles, ovals, arrows, lines and the text bubble's outline; blur ignores it.
+        // The colour applies to rectangles, ovals, arrows, lines, steps and the text bubble's outline; the marker
+        // has its own; blur ignores it.
         private void Color_Checked(object sender, RoutedEventArgs e)
         {
             if (sender is not RadioButton { Tag: string tag }) return;
-            s_color = (Color)ColorConverter.ConvertFromString(tag);
-            ColorDot.Fill = new SolidColorBrush(s_color);
+            var color = (Color)ColorConverter.ConvertFromString(tag);
+            if (s_tool == EditorTool.Marker) s_markerColor = color;
+            else s_color = color;
+            ColorDot.Fill = new SolidColorBrush(color);
 
             // While typing, the bubble being typed into takes the new colour right away.
             if (_editIndex >= 0 && _items[_editIndex] is TextAnnotation b && b.Border != s_color)
@@ -599,17 +621,19 @@ namespace Snaphint
                 EditorTool.Rectangle => RectTool,
                 EditorTool.Blur => BlurTool,
                 EditorTool.Text => TextTool,
+                EditorTool.Step => StepTool,
+                EditorTool.Marker => MarkerTool,
                 _ => ArrowTool,
             };
-            // The owner's layout: rectangle options hang down from the tool (top-aligned), arrow and text
-            // options are centred on it, blur options sit above its bottom edge (bottom-aligned), so none
-            // reach the colour card. The cards have the palette's padding, so rows line up with buttons.
+            // Rectangle options hang down from the tool (top-aligned), text options sit above its bottom edge
+            // (bottom-aligned: it is the last tool, so they don't reach the colour card), the rest are centred
+            // on their tool. The cards have the palette's padding, so rows line up with buttons.
             double pad = PaletteCard.Padding.Top;
             double toolTop = tool.TranslatePoint(new Point(0, 0), PaletteCard).Y;
             double optionsTop = s_tool switch
             {
                 EditorTool.Rectangle => toolTop - pad,
-                EditorTool.Blur => toolTop + tool.ActualHeight + pad - OptionsCard.ActualHeight,
+                EditorTool.Text => toolTop + tool.ActualHeight + pad - OptionsCard.ActualHeight,
                 _ => toolTop + tool.ActualHeight / 2 - OptionsCard.ActualHeight / 2,
             };
             OptionsCard.Margin = new Thickness(0, Math.Max(0, optionsTop), 0, 0);
@@ -630,6 +654,12 @@ namespace Snaphint
             UpdateBrushCursor(null);
         }
 
+        private void MarkerMode_Checked(object sender, RoutedEventArgs e)
+        {
+            s_markerBrush = sender == MarkerBrushOption;
+            UpdateBrushCursor(null);
+        }
+
         private void TextSize_Checked(object sender, RoutedEventArgs e)
         {
             if (sender is not RadioButton { Tag: string tag }) return;
@@ -646,7 +676,11 @@ namespace Snaphint
             }
         }
 
-        private bool BrushActive => s_tool == EditorTool.Blur && s_blurBrush;
+        private bool BrushActive => s_tool == EditorTool.Blur && s_blurBrush || s_tool == EditorTool.Marker && s_markerBrush;
+
+        private static Annotation MakeStroke(List<Point> points) => s_tool == EditorTool.Marker
+            ? new MarkerBrushAnnotation(points.ToArray(), BrushDiameter, s_markerColor)
+            : new BlurBrushAnnotation(points.ToArray(), BrushDiameter);
 
         /// <summary>Shows the brush outline at <paramref name="p"/> (image pixels), or hides it.</summary>
         private void UpdateBrushCursor(Point? p)
@@ -662,6 +696,7 @@ namespace Snaphint
         private void Layer_MouseLeave(object sender, MouseEventArgs e)
         {
             if (_stroke == null) UpdateBrushCursor(null);
+            if (_dragStart == null) UpdateHoverStep(null);
         }
 
         private void SelectTool(EditorTool tool)
@@ -671,6 +706,8 @@ namespace Snaphint
                 EditorTool.Rectangle => RectTool,
                 EditorTool.Blur => BlurTool,
                 EditorTool.Text => TextTool,
+                EditorTool.Step => StepTool,
+                EditorTool.Marker => MarkerTool,
                 _ => ArrowTool,
             }).IsChecked = true;
         }
@@ -680,6 +717,8 @@ namespace Snaphint
             if (sender == RectTool) s_tool = EditorTool.Rectangle;
             else if (sender == BlurTool) s_tool = EditorTool.Blur;
             else if (sender == TextTool) s_tool = EditorTool.Text;
+            else if (sender == StepTool) s_tool = EditorTool.Step;
+            else if (sender == MarkerTool) s_tool = EditorTool.Marker;
             else s_tool = EditorTool.Arrow;
             UpdateOptions();
         }
@@ -722,9 +761,16 @@ namespace Snaphint
                 case Key.R: SelectTool(EditorTool.Rectangle); break;
                 case Key.B: SelectTool(EditorTool.Blur); break;
                 case Key.T: SelectTool(EditorTool.Text); break;
+                case Key.N: SelectTool(EditorTool.Step); break;
+                case Key.M: SelectTool(EditorTool.Marker); break;
                 case Key.Left when _dragStart == null && _galleryMode: Navigate(-1); break;
                 case Key.Right when _dragStart == null && _galleryMode: Navigate(+1); break;
-                case Key.Delete when _dragStart == null: Delete(); break;
+                case Key.Delete when _dragStart == null:
+                    // Deleting the file is permanent. Once steps were placed on this screenshot, the key only
+                    // removes the step under the mouse, so one press too many cannot lose the file.
+                    if (_stepsUsed) DeleteStep(StepAt(Mouse.GetPosition(Layer)));
+                    else if (!e.IsRepeat) Delete();
+                    break;
                 case Key.Escape when _dragStart != null: CancelDrag(); break;
                 default: return;
             }
@@ -745,6 +791,51 @@ namespace Snaphint
             return -1;
         }
 
+        // ---------- Numbered steps ----------
+
+        /// <summary>Index of the top-most step under the point (its delete badge counts while shown), or -1.</summary>
+        private int StepAt(Point p)
+        {
+            if (OnStepBadge(p)) return _items.FindIndex(i => ReferenceEquals(i, Layer.HoverStep));
+            for (int i = _items.Count - 1; i >= 0; i--)
+                if (_items[i] is StepAnnotation s && (p - s.Center).Length <= AnnotationRenderer.StepRadius) return i;
+            return -1;
+        }
+
+        private bool OnStepBadge(Point p) => Layer.HoverStep != null &&
+            (p - AnnotationRenderer.StepBadgeCenter(Layer.HoverStep)).Length <= AnnotationRenderer.StepBadgeRadius;
+
+        /// <summary>With the steps tool, the step under the mouse shows its delete badge and the move cursor.</summary>
+        private void UpdateHoverStep(Point? p)
+        {
+            if (Layer == null) return;
+            int hit = p is { } point && s_tool == EditorTool.Step ? StepAt(point) : -1;
+            var step = hit < 0 ? null : (StepAnnotation)_items[hit];
+            Layer.Cursor = step == null ? null : OnStepBadge(p!.Value) ? Cursors.Hand : Cursors.SizeAll;
+            if (ReferenceEquals(Layer.HoverStep, step)) return;
+            Layer.HoverStep = step;
+            Layer.InvalidateVisual();
+        }
+
+        private void DeleteStep(int index)
+        {
+            if (index < 0 || _items[index] is not StepAnnotation) return;
+            var before = new List<Annotation>(_items);
+            _items.RemoveAt(index);
+            CommitChange(before);
+            Layer.HoverStep = null;
+            UpdateHoverStep(Mouse.GetPosition(Layer));
+            Layer.InvalidateVisual();
+        }
+
+        /// <summary>Keeps the whole circle inside the screenshot.</summary>
+        private Point ClampStep(Point p)
+        {
+            double rx = Math.Min(AnnotationRenderer.StepRadius, _image!.PixelWidth / 2.0);
+            double ry = Math.Min(AnnotationRenderer.StepRadius, _image.PixelHeight / 2.0);
+            return new Point(Compat.Clamp(p.X, rx, _image.PixelWidth - rx), Compat.Clamp(p.Y, ry, _image.PixelHeight - ry));
+        }
+
         private void Layer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (_image == null) return;
@@ -755,6 +846,29 @@ namespace Snaphint
             if (_editIndex >= 0)
             {
                 CommitBubble();
+                return;
+            }
+
+            if (s_tool == EditorTool.Step)
+            {
+                UpdateHoverStep(p);
+                int step = StepAt(p);
+                if (step >= 0 && OnStepBadge(p))
+                {
+                    DeleteStep(step);
+                    return;
+                }
+                if (step >= 0)
+                {
+                    BeginMove(step, p - ((StepAnnotation)_items[step]).Center);
+                }
+                else
+                {
+                    Layer.Preview = BuildShape(p, p, false); // shown at once, placed on release
+                    Layer.InvalidateVisual();
+                }
+                _dragStart = p;
+                Layer.CaptureMouse();
                 return;
             }
 
@@ -769,33 +883,42 @@ namespace Snaphint
             if (s_tool == EditorTool.Text && hit >= 0)
             {
                 // Drag the bubble body; the tail tip stays where it points.
-                _moveIndex = hit;
-                _moveOffset = p - ((TextAnnotation)_items[hit]).Position;
-                _moveBefore = new List<Annotation>(_items);
-                _moved = false;
+                BeginMove(hit, p - ((TextAnnotation)_items[hit]).Position);
             }
             else if (BrushActive)
             {
-                // Round blur brush: the stroke grows while the button is held.
+                // Round blur or marker brush: the stroke grows while the button is held.
                 _stroke = new List<Point> { p };
-                Layer.Preview = new BlurBrushAnnotation(_stroke.ToArray(), BrushDiameter);
+                Layer.Preview = MakeStroke(_stroke);
                 Layer.InvalidateVisual();
             }
             _dragStart = p;
             Layer.CaptureMouse();
         }
 
+        private void BeginMove(int index, Vector offset)
+        {
+            _moveIndex = index;
+            _moveOffset = offset;
+            _moveBefore = new List<Annotation>(_items);
+            _moved = false;
+        }
+
         private void Layer_MouseMove(object sender, MouseEventArgs e)
         {
             if (BrushActive) UpdateBrushCursor(ClampToImage(e.GetPosition(Layer)));
-            if (_dragStart is not { } start) return;
+            if (_dragStart is not { } start)
+            {
+                UpdateHoverStep(e.GetPosition(Layer));
+                return;
+            }
             var end = ClampToImage(e.GetPosition(Layer));
 
             if (_stroke != null)
             {
                 if ((end - _stroke[_stroke.Count - 1]).Length < BrushStep) return;
                 _stroke.Add(end);
-                Layer.Preview = new BlurBrushAnnotation(_stroke.ToArray(), BrushDiameter);
+                Layer.Preview = MakeStroke(_stroke);
                 Layer.InvalidateVisual();
                 return;
             }
@@ -804,8 +927,16 @@ namespace Snaphint
             {
                 if (!_moved && (end - start).Length < MinDrag) return;
                 _moved = true;
-                var b = (TextAnnotation)_items[_moveIndex];
-                _items[_moveIndex] = b with { Position = end - _moveOffset };
+                if (_items[_moveIndex] is StepAnnotation step)
+                {
+                    step = step with { Center = ClampStep(end - _moveOffset) };
+                    _items[_moveIndex] = step;
+                    Layer.HoverStep = step;
+                }
+                else if (_items[_moveIndex] is TextAnnotation b)
+                {
+                    _items[_moveIndex] = b with { Position = end - _moveOffset };
+                }
                 Layer.InvalidateVisual();
                 return;
             }
@@ -829,7 +960,7 @@ namespace Snaphint
             {
                 if ((end - stroke[stroke.Count - 1]).Length > 0) stroke.Add(end);
                 var before = new List<Annotation>(_items);
-                _items.Add(new BlurBrushAnnotation(stroke.ToArray(), BrushDiameter));
+                _items.Add(MakeStroke(stroke));
                 CommitChange(before);
                 Layer.InvalidateVisual();
                 return;
@@ -856,7 +987,9 @@ namespace Snaphint
                 var before = new List<Annotation>(_items);
                 _items.Add(shape);
                 CommitChange(before);
+                if (shape is StepAnnotation) _stepsUsed = true;
             }
+            UpdateHoverStep(end);
             Layer.InvalidateVisual();
         }
 
@@ -869,9 +1002,10 @@ namespace Snaphint
         {
             if (_moveIndex >= 0 && _moveBefore != null)
             {
-                // Put a half-dragged bubble back.
+                // Put a half-dragged bubble or step back.
                 _items.Clear();
                 _items.AddRange(_moveBefore);
+                Layer.HoverStep = null;
             }
             _moveIndex = -1;
             _moveBefore = null;
@@ -901,6 +1035,14 @@ namespace Snaphint
                     var rect = new Rect(start, end);
                     if (rect.Width < MinDrag || rect.Height < MinDrag) return null;
                     return s_oval ? new EllipseAnnotation(rect, color, RectThickness) : new RectAnnotation(rect, color, RectThickness);
+                }
+                case EditorTool.Step:
+                    return new StepAnnotation(ClampStep(end), color);
+                case EditorTool.Marker:
+                {
+                    var rect = new Rect(start, end);
+                    if (rect.Width < MinDrag || rect.Height < MinDrag) return null;
+                    return new MarkerAnnotation(rect, s_markerColor);
                 }
                 case EditorTool.Text:
                 {
@@ -943,7 +1085,7 @@ namespace Snaphint
         private int _editIndex = -1;            // bubble being typed into
         private bool _editIsNew;
         private List<Annotation>? _editBefore;  // items before the bubble was added/edited (for undo)
-        private int _moveIndex = -1;            // bubble being dragged
+        private int _moveIndex = -1;            // bubble or step being dragged
         private Vector _moveOffset;
         private List<Annotation>? _moveBefore;
         private bool _moved;
@@ -1089,6 +1231,7 @@ namespace Snaphint
         {
             _items.Clear();
             _items.AddRange(state);
+            Layer.HoverStep = null;
             _dirty = true;
             UpdateUndoButtons();
             Layer.InvalidateVisual();
